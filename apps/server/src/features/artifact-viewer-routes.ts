@@ -27,17 +27,33 @@ export function registerPreviewFiles(app: FastifyInstance, pool: pg.Pool, origin
 
 export function registerArtifactViewer(app: FastifyInstance, pool: pg.Pool) {
   const baseUrl = (params: z.infer<typeof Params>) => `/api/configured-runs/${params.id}/attempts/${params.attemptId}`;
-  const links = (params: z.infer<typeof Params>): ResultLinks => ({ names: 'original', html: () => `${baseUrl(params)}/preview`, artifact: (id, purpose) => purpose === 'download' ? `/api/configured-runs/${params.id}/artifacts/${id}` : `${baseUrl(params)}/files/${id}/${purpose}` });
+  const links = (params: z.infer<typeof Params>): ResultLinks => ({
+    names: 'original',
+    html: () => `${baseUrl(params)}/preview`,
+    artifact: (id, purpose) =>
+      purpose === 'download'
+        ? `/api/configured-runs/${params.id}/artifacts/${id}`
+        : `${baseUrl(params)}/files/${id}/${purpose}`,
+  });
   app.get(`${baseRoute}/result`, async (request) => {
     const params = parseRequest(Params, request.params);
     return projectResult(await readAttemptResult(pool, params.id, params.attemptId), links(params));
   });
   app.get(`${baseRoute}/files/:artifactId/:purpose`, async (request, reply) => {
-    const params = parseRequest(Params.extend({ artifactId: z.uuid(), purpose: z.enum(['text', 'media']) }), request.params);
+    const params = parseRequest(
+      Params.extend({ artifactId: z.uuid(), purpose: z.enum(['text', 'media']) }),
+      request.params,
+    );
     const saved = await readAttemptResult(pool, params.id, params.attemptId);
     const supplied = links(params);
     let allowed = false;
-    await projectResult(saved, { ...supplied, artifact: (id, purpose) => { if (id === params.artifactId && purpose === params.purpose) allowed = true; return supplied.artifact(id, purpose); } });
+    await projectResult(saved, {
+      ...supplied,
+      artifact: (id, purpose) => {
+        if (id === params.artifactId && purpose === params.purpose) allowed = true;
+        return supplied.artifact(id, purpose);
+      },
+    });
     const file = saved.artifacts.find((file) => file.metadata.id === params.artifactId);
     if (!allowed || !file) throw new NotFound();
     if (params.purpose === 'text') return TextFile.parse({ text: decodeText(file.bytes) });

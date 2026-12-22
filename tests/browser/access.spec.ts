@@ -81,11 +81,29 @@ test('protected dashboard login, rich result access, enrollment and revocation w
     });
     const receipt = EnrollmentReceipt.parse(await response.json());
     const registered = await fetch(url + '/api/worker/registrations', {
-      method: 'POST', headers: { authorization: `Bearer ${receipt.credentialId}.${secret}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ protocol: 1, runtimeId: receipt.runtimeId, observation: 1, observedAt: new Date().toISOString(),
-        machine: { hostname: 'Browser runtime', os: 'Omarchy 4.0.6', platform: 'linux', architecture: 'x64', logicalCpus: 2, memoryBytes: 1000000 },
+      method: 'POST',
+      headers: { authorization: `Bearer ${receipt.credentialId}.${secret}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        protocol: 1,
+        runtimeId: receipt.runtimeId,
+        observation: 1,
+        observedAt: new Date().toISOString(),
+        machine: {
+          hostname: 'Browser runtime',
+          os: 'Omarchy 4.0.6',
+          platform: 'linux',
+          architecture: 'x64',
+          logicalCpus: 2,
+          memoryBytes: 1000000,
+        },
         tools: ToolName.options.map((name) => ({ name, availability: { kind: 'available', version: '1.2.3' } })),
-        harnesses: { codex: { kind: 'ready', models: ['test-model'] }, claude: { kind: 'not-ready' }, opencodeGo: { kind: 'not-ready' } }, modelPolicy: 'provider-discovered-at-execution' }),
+        harnesses: {
+          codex: { kind: 'ready', models: ['test-model'] },
+          claude: { kind: 'not-ready' },
+          opencodeGo: { kind: 'not-ready' },
+        },
+        modelPolicy: 'provider-discovered-at-execution',
+      }),
     });
     expect(registered.ok).toBe(true);
     await expect(page.getByRole('heading', { name: 'Runtime connected', exact: true })).toBeVisible();

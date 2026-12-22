@@ -16,7 +16,8 @@ beforeAll(async () => {
 afterAll(async () => {
   await rm(root, { recursive: true, force: true });
 });
-async function discover(name: 'claude' | 'opencode', body: string) {
+/** The limit only matters to a probe that hangs. */
+async function discover(name: 'claude' | 'opencode', body: string, timeoutMs = 20_000) {
   const executable = join(root, name);
   await writeFile(executable, `#!${process.execPath}\n${body}`, { mode: 0o700 });
   const selected = Object.fromEntries(ToolName.options.map((tool) => [tool, join(root, 'missing')]));
@@ -25,7 +26,7 @@ async function discover(name: 'claude' | 'opencode', body: string) {
     runtimeId: RuntimeId.parse(randomUUID()),
     observation: 1,
     selected,
-    timeoutMs: 300,
+    timeoutMs,
   });
   expect(JSON.stringify(registration)).not.toContain(secret);
   return registration.harnesses;
@@ -56,6 +57,8 @@ test('Claude SDK initialization discovers canonical IDs, deduplicates aliases, a
       });
     }
   `,
+    // Like Claude, this keeps running after it answers, so the scan always takes the whole limit.
+    3_000,
   );
   expect(result.claude).toEqual({
     kind: 'ready',
@@ -87,6 +90,7 @@ for (const response of ['malformed', 'invalid-model', 'error', 'timeout', 'nonze
         else console.log(${JSON.stringify(response)} === 'malformed' ? 'not JSON' : JSON.stringify({type:'control_response',response:{subtype:${JSON.stringify(response)} === 'error' ? 'error' : 'success',request_id:'models',response:{models:[{value:'unsafe model',displayName:'Invalid'}]}}}));
       }
     `,
+      response === 'timeout' ? 3_000 : undefined,
     );
     expect(result.claude).toEqual({ kind: 'ready' });
   });
@@ -194,7 +198,7 @@ test('interrupting the OpenCode models subprocess aborts discovery', async () =>
     `
     import {discoverRuntime} from ${JSON.stringify(resolve('apps/runner/src/onboarding.ts'))};
     try {
-      await discoverRuntime({runtimeId:${JSON.stringify(randomUUID())},observation:1,selected:${JSON.stringify(selected)},timeoutMs:1000});
+      await discoverRuntime({runtimeId:${JSON.stringify(randomUUID())},observation:1,selected:${JSON.stringify(selected)},timeoutMs:20000});
       console.log('continued');
     } catch(error) { console.log(error.constructor.name); }
   `,

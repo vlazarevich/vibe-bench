@@ -1,10 +1,68 @@
 # Verify implemented behavior
 
-Run `pnpm install --frozen-lockfile`, then `pnpm exec playwright install chromium`, then `pnpm check`, `pnpm build:runtime`, and `pnpm test:binary`. The complete checks require the Node version in `.node-version` and pnpm 11.22.0. CI installs Node from the same file, `pnpm build:runtime` refuses any other version, and `tests/toolchain.test.ts` checks the `Dockerfile` and workflows against it. PostgreSQL 18 starts from the pinned embedded binary package. No model credentials or Docker daemon are required.
+Choose checks by the behavior a change can affect and what would go wrong. There is no coverage target. Show the requested behavior in the application as well.
+
+| Command | Runs | Use it |
+| --- | --- | --- |
+| `pnpm check:fast` | Types, import boundaries, formatting, and lint | While working. It takes seconds. |
+| `pnpm check:affected` | Fast checks, then the build, tests, and [scenarios](development.md#scenarios) that the branch's changes can reach | Before review |
+| `pnpm check` | Fast checks, build, every test, the scenarios, and the browser tests | On the final revision, before acceptance |
+
+`pnpm format` fixes formatting and the lint findings that have a safe fix.
+
+## Set up
+
+Run `pnpm install --frozen-lockfile`, then `pnpm exec playwright install chromium`. The checks require the Node version in `.node-version` and pnpm 11.22.0. CI installs Node from the same file, `pnpm build:runtime` refuses any other version, and `tests/toolchain.test.ts` checks the `Dockerfile` and workflows against it. PostgreSQL 18 starts from the pinned embedded binary package. No model credentials or Docker daemon are required, and no check calls a provider.
 
 Verification runs on Linux x64. The [platform table](architecture.md#platforms) separates these build requirements from what an installed runner or dashboard needs.
 
-## Checks
+## Affected checks
+
+`pnpm check:affected` compares the worktree, including uncommitted and new files, with the commit where the branch left `origin/main`. `--base <ref>` compares with another branch. `--plan` prints the selection and the reason for each file, and runs nothing.
+
+A test is selected when it reaches a changed file through imports, or through any path named in the code, because tests also start scripts, apply migrations, and copy files. Being named in a comment is enough, so the selection can be too large.
+
+| Change | Selected |
+| --- | --- |
+| A page or style in `apps/web` | Build and all browser tests |
+| The runner | Runner tests, the configured loop, tests that use its artifacts, and the scenarios |
+| A contract, the server, or a migration | Every test that starts the server, the scenarios, and the browser tests |
+| One test file | That test |
+| Documentation | Fast checks, and the tests of any code that names the file |
+| Dependencies, tool configuration, the selection itself, or a file that no test is known to reach | Everything |
+
+It does not replace `pnpm check`. The container deployment and the compiled runner are tested in CI. A change to how the runner is packaged also selects `pnpm build:runtime` and `pnpm test:binary`.
+
+A path that code assembles at run time cannot be found. When a complete check fails in a test that `check:affected` had not selected, name the missing file in that test or in the code it starts, and extend `tests/checks.test.ts`.
+
+## Evidence
+
+Acceptance needs complete verification of the final revision: `pnpm check`, plus the compiled runner and container checks, which CI runs on every pull request. An affected run is not enough.
+
+A result holds for the same files, dependencies, environment, and command. Run the checks again after any change to them, including a rebase or a merge from `main`. If only `main` has advanced, check the combined result and choose the checks by what changed and how it interacts; run everything when that is unclear. Repeat acceptance where behavior changed. A release needs complete verification of its exact revision.
+
+`--reuse`, with any of the three commands, skips a check that already passed in this worktree for exactly the same files, installed dependencies, platform, Node version, number of processors, and environment variables. It says so in the result. A run during which files changed fails, because it checked no single state. Failed checks, checks from such a run, and builds are never reused. Use it to continue after a failure outside your change. Without it, everything runs.
+
+Report which revision was checked and what passed, failed, was skipped, or was not verified. A test that fails and then passes is a finding: say so, and find the cause.
+
+## Track time and misses
+
+Every run adds one line to `.artifacts/checks/history.jsonl`: command, start, revision, a digest of the files, whether they changed meanwhile, and the result and seconds of each check. CI shows the same times in the job summary. The file stays on your machine.
+
+```sh
+jq -r '[.startedAt, .command, .result, .seconds] | @tsv' .artifacts/checks/history.jsonl
+gh run list --workflow checks.yml --json createdAt,startedAt,updatedAt,conclusion
+```
+
+In the pull request, record the time from the start of work to handoff, how long you waited for checks, and anything that `check:affected` missed. Report defects found after the merge on the original issue, with the check that should have caught them. Compare times only between runs of the same command on the same kind of machine, without other heavy work.
+
+## How the tests run
+
+Four test files run at once, the longest first. This is safe because each file has its own database, ports, and directories; keep it that way in new tests. Browser tests share one dashboard and run in order, after the other tests.
+
+The limits in `vitest.config.ts` only stop a test that hangs. Do not give a test a shorter limit, or wait a fixed time for something to happen: a busy machine will break it. Wait for the event, and let the test decide when a fixture continues, as `tests/runner-cli.test.ts` does.
+
+## What the tests cover
 
 `tests/vercel.test.ts` runs the packaged Vercel handler outside the repository using real HTTP and PostgreSQL: concurrent cold starts, shared sessions and persistence across instances, a 6 MiB response, Host/Origin protection, startup failure recovery and idle database client draining/reconnection through a simulated Vercel lifecycle context. `pnpm build:vercel` emits the deployment tree without provider credentials. This verifies the package locally, not a live Vercel/Neon installation. See the [hosted verification checklist](vercel.md#build-and-verification).
 
@@ -24,6 +82,7 @@ The worker verifies a real SQL connection on its newly allocated port before ann
 | --- | --- |
 | `pnpm typecheck` | Strict schemas and application types compile |
 | `pnpm boundaries` | Application imports respect web, server, runner and contract ownership |
+| `pnpm lint` | One code format, and no code that is likely to be a mistake |
 | `pnpm test` | Real PostgreSQL, real HTTP, fixture CLI subprocesses and process-tree behavior |
 | `pnpm build` | Production Vite assets and the bundled dashboard process |
 | `pnpm test:browser` | Real Chromium configured Runs, grading, suite authoring, access, result viewing, and reload |
@@ -45,7 +104,7 @@ The worker verifies a real SQL connection on its newly allocated port before ann
 
 `.github/workflows/container.yml` runs `scripts/smoke-compose.sh` on GitHub-hosted Ubuntu for pull requests and `main`. It builds the image and starts PostgreSQL 18 and the dashboard with compose, with optional settings left blank as compose passes them. It then checks container health, password mode, wrong and trimmed-password logins, all migrations, and login after a dashboard restart. On a published release the same script tests the exact image before it is pushed to GHCR. It is a required check on `main`.
 
-CI also requires `verify (Linux x64)` from `.github/workflows/checks.yml`. It runs the complete checks, builds the standalone runtime, and tests the compiled executable on a fresh GitHub-hosted Ubuntu 24.04 machine. A missing, skipped, or cancelled job is not passing evidence. External actions are pinned to commit SHAs with the version in a comment; update both together. Browser traces from failed jobs are uploaded. Test state, logs, screenshots, and traces stay under ignored `.artifacts/`.
+CI also requires `verify (Linux x64)` from `.github/workflows/checks.yml`. It runs `pnpm check`, builds the standalone runtime, and tests the compiled executable on a fresh GitHub-hosted Ubuntu 24.04 machine. A missing, skipped, or cancelled job is not passing evidence. External actions are pinned to commit SHAs with the version in a comment; update both together. Browser traces from failed jobs are uploaded. Test state, logs, screenshots, and traces stay under ignored `.artifacts/`.
 
 `tests/configured-runs.test.ts` verifies immutable configuration, subset matrices, concurrent claims, replay conflicts, artifact publication, and restart persistence through HTTP and PostgreSQL. Chunk tests split a three-chunk artifact with the runner's own splitter, reject unaligned offsets, foreign attempts and runtimes, and protocol 1 with HTTP 426, require every chunk before acceptance, replay identical chunks before and after acceptance, reject changed bytes, enforce the body limit on both listeners, and discard staged chunks on cancellation. `tests/runtime-durability.test.ts` checks that recovery sends each attempt's chunks after its start and before its terminal report. `tests/configured-runtime.test.ts` verifies the three adapter formats, exact model and settings arguments, malformed and failed harness output, pinned Git materials, separate workspaces, output collection, interrupted work, and real Chromium recordings.
 

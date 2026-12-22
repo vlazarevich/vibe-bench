@@ -46,10 +46,16 @@ test('all saved result viewers render, interact, download, and survive reload', 
   await expect(frame.getByRole('button', { name: 'Count 1' })).toBeVisible();
   await frame.getByLabel('name').fill('Typed through preview');
   await expect(frame.locator('#echo')).toHaveText('Typed through preview');
-  expect(await frame.locator('body').evaluate((body) => getComputedStyle(body).backgroundColor)).toBe('rgb(20, 80, 130)');
+  expect(await frame.locator('body').evaluate((body) => getComputedStyle(body).backgroundColor)).toBe(
+    'rgb(20, 80, 130)',
+  );
   await expect.poll(() => frame.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(1);
-  await expect.poll(() => frame.locator('#probes').evaluate((element) => getComputedStyle(element).letterSpacing)).toBe('3px');
-  await expect.poll(() => frame.locator('#echo').evaluate((element) => getComputedStyle(element).wordSpacing)).toBe('2px');
+  await expect
+    .poll(() => frame.locator('#probes').evaluate((element) => getComputedStyle(element).letterSpacing))
+    .toBe('3px');
+  await expect
+    .poll(() => frame.locator('#echo').evaluate((element) => getComputedStyle(element).wordSpacing))
+    .toBe('2px');
   // Every hostile probe in the bundle is contained by the sandbox and the preview policy.
   await expect(frame.locator('#probes')).toHaveText(
     /^cookie:blocked external:blocked fetch:blocked parent:blocked popup:blocked storage:blocked top:(blocked|attempted)$/,
@@ -83,19 +89,33 @@ test('all saved result viewers render, interact, download, and survive reload', 
   await page.screenshot({ path: '.artifacts/artifact-viewers.png', fullPage: true });
 });
 
-test('a preview bundle keeps an opaque origin when opened directly and cannot be framed by another origin', async ({ page, baseURL }) => {
+test('a preview bundle keeps an opaque origin when opened directly and cannot be framed by another origin', async ({
+  page,
+  baseURL,
+}) => {
   if (!baseURL) throw new Error();
   const fixture = await seedArtifactRun(baseURL);
   const html = fixture.records.find((record) => record.kind === 'html');
   if (!html) throw new Error();
   const opened = await (
-    await page.request.post(baseURL + html.resultUrl.replace('/result', '/preview'), { headers: { origin: baseURL }, data: {} })
+    await page.request.post(baseURL + html.resultUrl.replace('/result', '/preview'), {
+      headers: { origin: baseURL },
+      data: {},
+    })
   ).json();
   // Opened directly (a script-free bundle file, so nothing navigates away), the document still has an opaque origin.
   const direct = await page.goto(baseURL + opened.frameUrl.replace(/index\.html$/, 'extra.txt'));
   expect(direct?.headers()['content-security-policy']).toContain('sandbox allow-scripts allow-forms');
   expect(await page.evaluate(() => window.origin)).toBe('null');
-  expect(await page.evaluate(() => { try { return String(localStorage.length); } catch { return 'blocked'; } })).toBe('blocked');
+  expect(
+    await page.evaluate(() => {
+      try {
+        return String(localStorage.length);
+      } catch {
+        return 'blocked';
+      }
+    }),
+  ).toBe('blocked');
   await page.goto('about:blank');
   await page.setContent(`<iframe title="foreign" src="${baseURL + opened.frameUrl}"></iframe>`);
   await expect.poll(() => page.frames().length).toBe(2);

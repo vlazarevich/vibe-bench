@@ -12,13 +12,23 @@ export const DATASET_VERSION = 1;
 export const RANDOM_SEED = 59;
 
 // Fixed IDs identify the sample records, so repeating the seed finds them again.
-const id = (group: number, index: number) => `5eed0001-0000-4000-8000-00000000${group}${String(index).padStart(3, '0')}`;
+const id = (group: number, index: number) =>
+  `5eed0001-0000-4000-8000-00000000${group}${String(index).padStart(3, '0')}`;
 type Input = z.input<typeof Definition>;
 type Kind = z.infer<typeof TaskKind>;
 type Control = z.infer<typeof RatingControl>;
 
-const criterion = (index: number, title: string, instructions: string, control: Control) => ({ id: id(1, index), title, instructions, control });
-const category = (index: number, title: string, tasks: Input['categories'][number]['tasks']) => ({ id: id(2, index), title, tasks });
+const criterion = (index: number, title: string, instructions: string, control: Control) => ({
+  id: id(1, index),
+  title,
+  instructions,
+  control,
+});
+const category = (index: number, title: string, tasks: Input['categories'][number]['tasks']) => ({
+  id: id(2, index),
+  title,
+  tasks,
+});
 const task = (index: number, title: string, kind: Kind, prompt: string, criteria: { id: string }[]) => ({
   id: id(3, index),
   title,
@@ -26,15 +36,40 @@ const task = (index: number, title: string, kind: Kind, prompt: string, criteria
   prompt,
   criterionIds: criteria.map((item) => item.id),
 });
-const evaluation = (criteria: ReturnType<typeof criterion>[]) => ({ conversion: 'rating-control-v1' as const, criteria, rankingRules: [] });
+const evaluation = (criteria: ReturnType<typeof criterion>[]) => ({
+  conversion: 'rating-control-v1' as const,
+  criteria,
+  rankingRules: [],
+});
 
 const clarity = criterion(1, 'Clarity', 'Is the result easy to understand on a first reading?', 'stars-5');
 const usefulness = criterion(2, 'Usefulness', 'How much editing would it need before you could use it?', 'slider-100');
 const tone = criterion(3, 'Tone', 'Does the tone suit the intended reader?', 'thumbs');
-const opening = task(1, 'Library opening hours', 'text-generation', 'Write a friendly notice that the Fernhill library now opens at 9 on Saturdays.', [clarity, usefulness]);
-const tide = task(2, 'Explain a tide table', 'text-generation', 'Explain to a ten-year-old how to read a tide table.', [clarity, usefulness]);
-const apology = task(3, 'Late delivery apology', 'text-generation', 'Apologise to a customer whose handmade lamp will arrive two weeks late.', [clarity, usefulness]);
-const recipe = task(4, 'Shorten a recipe', 'text-generation', 'Rewrite a twelve-step soup recipe as five steps without losing anything important.', [clarity, usefulness]);
+const opening = task(
+  1,
+  'Library opening hours',
+  'text-generation',
+  'Write a friendly notice that the Fernhill library now opens at 9 on Saturdays.',
+  [clarity, usefulness],
+);
+const tide = task(2, 'Explain a tide table', 'text-generation', 'Explain to a ten-year-old how to read a tide table.', [
+  clarity,
+  usefulness,
+]);
+const apology = task(
+  3,
+  'Late delivery apology',
+  'text-generation',
+  'Apologise to a customer whose handmade lamp will arrive two weeks late.',
+  [clarity, usefulness],
+);
+const recipe = task(
+  4,
+  'Shorten a recipe',
+  'text-generation',
+  'Rewrite a twelve-step soup recipe as five steps without losing anything important.',
+  [clarity, usefulness],
+);
 const toned = [clarity, usefulness, tone];
 const writing: Input = {
   title: 'Everyday writing',
@@ -46,7 +81,10 @@ const writing: Input = {
 const writingClarified: Input = {
   ...writing,
   categories: [
-    category(1, 'Notices', [opening, { ...apology, prompt: `${apology.prompt} Offer a refund, but do not promise a new date.` }]),
+    category(1, 'Notices', [
+      opening,
+      { ...apology, prompt: `${apology.prompt} Offer a refund, but do not promise a new date.` },
+    ]),
     category(2, 'Explanations', [tide, recipe]),
   ],
 };
@@ -54,18 +92,54 @@ const writingWithTone: Input = {
   ...writingClarified,
   description: 'Short pieces people write at home and in small businesses. Revision 2 also judges tone.',
   categories: [
-    ...writingClarified.categories.map((item) => ({ ...item, tasks: item.tasks.map((entry) => ({ ...entry, criterionIds: toned.map(({ id }) => id) })) })),
-    category(3, 'Replies', [task(5, 'Decline an invitation', 'text-generation', 'Decline a neighbour’s invitation to a street party and suggest meeting another day.', toned)]),
+    ...writingClarified.categories.map((item) => ({
+      ...item,
+      tasks: item.tasks.map((entry) => ({ ...entry, criterionIds: toned.map(({ id }) => id) })),
+    })),
+    category(3, 'Replies', [
+      task(
+        5,
+        'Decline an invitation',
+        'text-generation',
+        'Decline a neighbour’s invitation to a street party and suggest meeting another day.',
+        toned,
+      ),
+    ]),
   ],
   evaluation: evaluation(toned),
 };
 
-const look = criterion(11, 'Visual quality', 'Is it pleasant to look at, with consistent spacing and colour?', 'slider-10');
+const look = criterion(
+  11,
+  'Visual quality',
+  'Is it pleasant to look at, with consistent spacing and colour?',
+  'slider-10',
+);
 const works = criterion(12, 'Works as asked', 'Does everything the prompt asks for work?', 'thumbs');
-const teaShop = task(11, 'Tea shop page', 'html-static', 'Build a one-page site for a small tea shop with opening hours and a short menu.', [look, works]);
-const counter = task(12, 'Seat counter', 'html-interactive', 'Build a page that counts free seats in a workshop as people click a button.', [look, works]);
-const background = task(13, 'Calm background', 'image-generation', 'Create a calm abstract background image in two colours.', [look]);
-const poster = task(15, 'Market poster', 'image-generation', 'Create a poster image for a weekend plant market.', [look]);
+const teaShop = task(
+  11,
+  'Tea shop page',
+  'html-static',
+  'Build a one-page site for a small tea shop with opening hours and a short menu.',
+  [look, works],
+);
+const counter = task(
+  12,
+  'Seat counter',
+  'html-interactive',
+  'Build a page that counts free seats in a workshop as people click a button.',
+  [look, works],
+);
+const background = task(
+  13,
+  'Calm background',
+  'image-generation',
+  'Create a calm abstract background image in two colours.',
+  [look],
+);
+const poster = task(15, 'Market poster', 'image-generation', 'Create a poster image for a weekend plant market.', [
+  look,
+]);
 const storefronts: Input = {
   title: 'Small storefronts',
   description: 'Pages and images for small shops.',
@@ -73,7 +147,15 @@ const storefronts: Input = {
     category(11, 'Pages', [teaShop, counter]),
     category(12, 'Images', [background]),
     // No repository declares a starting page, so every entrant skips this task. Revision 2 removes it.
-    category(13, 'Checks', [task(14, 'Walk through the order form', 'browser-scenario', 'Open the order form, add one item, and confirm the total.', [works])]),
+    category(13, 'Checks', [
+      task(
+        14,
+        'Walk through the order form',
+        'browser-scenario',
+        'Open the order form, add one item, and confirm the total.',
+        [works],
+      ),
+    ]),
   ],
   evaluation: evaluation([look, works]),
   materials: { kind: 'none' },
@@ -84,15 +166,56 @@ const storefrontsWithPosters: Input = {
   categories: [category(11, 'Pages', [teaShop, counter]), category(12, 'Images', [background, poster])],
 };
 
-const correct = criterion(21, 'Correctness', 'Does the result do what the task asks without side effects?', 'slider-100');
+const correct = criterion(
+  21,
+  'Correctness',
+  'Does the result do what the task asks without side effects?',
+  'slider-100',
+);
 const care = criterion(22, 'Care', 'Does the result keep everything that should not change?', 'stars-5');
 const fieldTasks = {
-  minutes: task(21, 'Tidy meeting notes', 'text-editing', 'Edit notes/meeting.txt into short minutes. Keep every decision and date.', [correct, care]),
-  harbour: task(22, 'Warm up the harbour photo', 'image-editing', 'Make images/harbour.png warmer without changing the composition.', [correct, care]),
-  describe: task(23, 'Describe the harbour photo', 'image-understanding', 'Describe images/harbour.png for someone who cannot see it.', [correct]),
-  slug: task(24, 'Fix accented titles', 'coding-bugfix', 'Note titles with accents lose letters in their file names. Fix src/slug.js.', [correct, care]),
-  tags: task(25, 'List note tags', 'coding-feature', 'Implement tags(note) in src/tags.js. It returns the distinct #tags in lower case.', [correct, care]),
-  add: task(26, 'Add an entry', 'browser-scenario', 'Add one entry on the notes page and confirm that the counter shows it.', [correct]),
+  minutes: task(
+    21,
+    'Tidy meeting notes',
+    'text-editing',
+    'Edit notes/meeting.txt into short minutes. Keep every decision and date.',
+    [correct, care],
+  ),
+  harbour: task(
+    22,
+    'Warm up the harbour photo',
+    'image-editing',
+    'Make images/harbour.png warmer without changing the composition.',
+    [correct, care],
+  ),
+  describe: task(
+    23,
+    'Describe the harbour photo',
+    'image-understanding',
+    'Describe images/harbour.png for someone who cannot see it.',
+    [correct],
+  ),
+  slug: task(
+    24,
+    'Fix accented titles',
+    'coding-bugfix',
+    'Note titles with accents lose letters in their file names. Fix src/slug.js.',
+    [correct, care],
+  ),
+  tags: task(
+    25,
+    'List note tags',
+    'coding-feature',
+    'Implement tags(note) in src/tags.js. It returns the distinct #tags in lower case.',
+    [correct, care],
+  ),
+  add: task(
+    26,
+    'Add an entry',
+    'browser-scenario',
+    'Add one entry on the notes page and confirm that the counter shows it.',
+    [correct],
+  ),
 };
 const fieldNotes = (requestedRef: string, extra: Partial<Input> = {}): Input => ({
   title: 'Field notes upkeep',
@@ -113,7 +236,11 @@ export const manifest = {
   version: 1 as const,
   tasks: {
     [fieldTasks.minutes.id]: { inputs: ['notes/meeting.txt'], outputs: [], browser: null },
-    [fieldTasks.harbour.id]: { inputs: ['images/harbour.png'], outputs: [{ path: 'images/harbour-warm.png', kind: 'image' as const }], browser: null },
+    [fieldTasks.harbour.id]: {
+      inputs: ['images/harbour.png'],
+      outputs: [{ path: 'images/harbour-warm.png', kind: 'image' as const }],
+      browser: null,
+    },
     [fieldTasks.describe.id]: { inputs: ['images/harbour.png'], outputs: [], browser: null },
     [fieldTasks.slug.id]: {
       inputs: [],
@@ -133,7 +260,11 @@ export const manifest = {
       ],
       browser: null,
     },
-    [fieldTasks.add.id]: { inputs: [], outputs: [], browser: { kind: 'local' as const, entry: 'site/index.html', instructions: 'Use the Add button.' } },
+    [fieldTasks.add.id]: {
+      inputs: [],
+      outputs: [],
+      browser: { kind: 'local' as const, entry: 'site/index.html', instructions: 'Use the Add button.' },
+    },
   },
 };
 
@@ -159,7 +290,12 @@ export const suites: SuiteStory[] = [
       {
         change: 'revision',
         at: at(-33, '15:30:00'),
-        definition: fieldNotes('main', { evaluation: evaluation([correct, { ...care, instructions: 'Does the result keep everything that should not change, including formatting?' }]) }),
+        definition: fieldNotes('main', {
+          evaluation: evaluation([
+            correct,
+            { ...care, instructions: 'Does the result keep everything that should not change, including formatting?' },
+          ]),
+        }),
       },
     ],
   },
@@ -192,9 +328,24 @@ export const suites: SuiteStory[] = [
 type EntrantInput = z.input<typeof Entrant>;
 const settings = { timeoutMs: 120_000 };
 const entrants = {
-  atlas: { id: id(4, 1), harness: 'codex', model: 'sim-atlas-large', settings: { ...settings, reasoningEffort: 'medium' } },
-  atlasHigh: { id: id(4, 2), harness: 'codex', model: 'sim-atlas-large', settings: { ...settings, reasoningEffort: 'high' } },
-  atlasSmall: { id: id(4, 3), harness: 'codex', model: 'sim-atlas-small', settings: { ...settings, reasoningEffort: 'low' } },
+  atlas: {
+    id: id(4, 1),
+    harness: 'codex',
+    model: 'sim-atlas-large',
+    settings: { ...settings, reasoningEffort: 'medium' },
+  },
+  atlasHigh: {
+    id: id(4, 2),
+    harness: 'codex',
+    model: 'sim-atlas-large',
+    settings: { ...settings, reasoningEffort: 'high' },
+  },
+  atlasSmall: {
+    id: id(4, 3),
+    harness: 'codex',
+    model: 'sim-atlas-small',
+    settings: { ...settings, reasoningEffort: 'low' },
+  },
   meridian: { id: id(4, 4), harness: 'claude', model: 'sim-meridian', settings: { ...settings, effort: 'medium' } },
   meridianHigh: { id: id(4, 5), harness: 'claude', model: 'sim-meridian', settings: { ...settings, effort: 'high' } },
   meridianMini: { id: id(4, 6), harness: 'claude', model: 'sim-meridian-mini', settings },
@@ -232,18 +383,89 @@ export type RunStory = {
 };
 export const runs: RunStory[] = (
   [
-    { suite: 'writing', version: 0, at: at(-82, '09:30:00'), entrants: [atlas, meridian, juniper], gradings: [grading('Imani', at(-82, '15:10:00')), grading('Tomasz', at(-81, '10:20:00'))] },
+    {
+      suite: 'writing',
+      version: 0,
+      at: at(-82, '09:30:00'),
+      entrants: [atlas, meridian, juniper],
+      gradings: [grading('Imani', at(-82, '15:10:00')), grading('Tomasz', at(-81, '10:20:00'))],
+    },
     { suite: 'field-notes', version: 0, at: at(-76, '11:32:00'), entrants: [atlas, meridian], gradings: [] },
-    { suite: 'field-notes', version: 1, at: at(-75, '09:02:00'), entrants: [atlas, meridian, juniper], gradings: [grading('Imani', at(-74, '13:45:00'))] },
-    { suite: 'storefronts', version: 0, at: at(-61, '14:15:00'), entrants: [atlas, meridian, juniper], gradings: [grading('Noor', at(-60, '09:05:00'))] },
-    { suite: 'writing', version: 1, at: at(-52, '10:00:00'), entrants: [atlas, atlasSmall, meridian, meridianMini, juniper], gradings: [grading('Tomasz', at(-51, '16:30:00'))] },
-    { suite: 'writing', version: 1, at: at(-52, '10:01:00'), entrants: [atlas, atlasSmall, meridian, meridianMini, juniper], cancelled: true, gradings: [] },
-    { suite: 'storefronts', version: 1, at: at(-38, '12:20:00'), entrants: [atlas, meridian, meridianMini, juniper], gradings: [grading('Noor', at(-37, '11:00:00')), grading('Imani', at(-36, '17:25:00'), { share: 0.6 })] },
-    { suite: 'field-notes', version: 2, at: at(-29, '08:40:00'), entrants: [atlas, meridian, meridianMini, juniper], gradings: [grading('Imani', at(-28, '14:00:00')), grading('Tomasz', at(-27, '09:50:00'))] },
-    { suite: 'writing', version: 2, at: at(-21, '13:10:00'), entrants: [atlas, atlasHigh, meridian, meridianHigh, juniper], gradings: [grading('Tomasz', at(-20, '10:15:00')), grading('Noor', at(-18, '15:40:00'))] },
-    { suite: 'field-notes', version: 2, at: at(-13, '09:25:00'), entrants: [atlasHigh, atlasSmall, meridianHigh], taskIds: [fieldTasks.slug.id, fieldTasks.tags.id], gradings: [grading('Imani', at(-12, '12:30:00'), { share: 0.7 })] },
-    { suite: 'storefronts', version: 1, at: at(-9, '16:00:00'), entrants: [atlasHigh, atlasSmall, meridianHigh], gradings: [grading('Noor', at(-8, '09:35:00'))] },
-    { suite: 'writing', version: 2, at: at(-5, '11:45:00'), entrants: [atlas, atlasSmall, meridian, meridianMini, juniper], gradings: [grading('Imani', at(-4, '10:10:00')), grading('Noor', at(-4, '18:20:00'), { share: 0.4, submitted: false })] },
+    {
+      suite: 'field-notes',
+      version: 1,
+      at: at(-75, '09:02:00'),
+      entrants: [atlas, meridian, juniper],
+      gradings: [grading('Imani', at(-74, '13:45:00'))],
+    },
+    {
+      suite: 'storefronts',
+      version: 0,
+      at: at(-61, '14:15:00'),
+      entrants: [atlas, meridian, juniper],
+      gradings: [grading('Noor', at(-60, '09:05:00'))],
+    },
+    {
+      suite: 'writing',
+      version: 1,
+      at: at(-52, '10:00:00'),
+      entrants: [atlas, atlasSmall, meridian, meridianMini, juniper],
+      gradings: [grading('Tomasz', at(-51, '16:30:00'))],
+    },
+    {
+      suite: 'writing',
+      version: 1,
+      at: at(-52, '10:01:00'),
+      entrants: [atlas, atlasSmall, meridian, meridianMini, juniper],
+      cancelled: true,
+      gradings: [],
+    },
+    {
+      suite: 'storefronts',
+      version: 1,
+      at: at(-38, '12:20:00'),
+      entrants: [atlas, meridian, meridianMini, juniper],
+      gradings: [grading('Noor', at(-37, '11:00:00')), grading('Imani', at(-36, '17:25:00'), { share: 0.6 })],
+    },
+    {
+      suite: 'field-notes',
+      version: 2,
+      at: at(-29, '08:40:00'),
+      entrants: [atlas, meridian, meridianMini, juniper],
+      gradings: [grading('Imani', at(-28, '14:00:00')), grading('Tomasz', at(-27, '09:50:00'))],
+    },
+    {
+      suite: 'writing',
+      version: 2,
+      at: at(-21, '13:10:00'),
+      entrants: [atlas, atlasHigh, meridian, meridianHigh, juniper],
+      gradings: [grading('Tomasz', at(-20, '10:15:00')), grading('Noor', at(-18, '15:40:00'))],
+    },
+    {
+      suite: 'field-notes',
+      version: 2,
+      at: at(-13, '09:25:00'),
+      entrants: [atlasHigh, atlasSmall, meridianHigh],
+      taskIds: [fieldTasks.slug.id, fieldTasks.tags.id],
+      gradings: [grading('Imani', at(-12, '12:30:00'), { share: 0.7 })],
+    },
+    {
+      suite: 'storefronts',
+      version: 1,
+      at: at(-9, '16:00:00'),
+      entrants: [atlasHigh, atlasSmall, meridianHigh],
+      gradings: [grading('Noor', at(-8, '09:35:00'))],
+    },
+    {
+      suite: 'writing',
+      version: 2,
+      at: at(-5, '11:45:00'),
+      entrants: [atlas, atlasSmall, meridian, meridianMini, juniper],
+      gradings: [
+        grading('Imani', at(-4, '10:10:00')),
+        grading('Noor', at(-4, '18:20:00'), { share: 0.4, submitted: false }),
+      ],
+    },
     { suite: 'field-notes', version: 2, at: at(-1, '14:05:00'), entrants: [atlas, meridian, juniper], gradings: [] },
   ] satisfies Omit<RunStory, 'requestId'>[]
 ).map((run, index) => ({ ...run, requestId: id(5, index + 1) }));
@@ -258,7 +480,10 @@ export function judge(
   if (chance(...key, 'reached') >= grading.share) return undefined;
   if (chance(...key, 'skipped') < 0.03) return { kind: 'skipped' };
   const lenience = (chance(RANDOM_SEED, grading.grader) - 0.5) * 12;
-  const score = Math.min(98, Math.max(5, skillOf(result.model, result.effort) + lenience + (chance(...key) - 0.5) * 36));
+  const score = Math.min(
+    98,
+    Math.max(5, skillOf(result.model, result.effort) + lenience + (chance(...key) - 0.5) * 36),
+  );
   return { kind: 'graded', selection: select(criterion.control, score) };
 }
 export function select(control: Control, score: number): z.infer<typeof RatingSelection> {

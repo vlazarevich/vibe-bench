@@ -24,7 +24,11 @@ async function seed(request: APIRequestContext, baseURL: string) {
       observedAt: new Date().toISOString(),
       machine: { platform: 'linux', architecture: 'x64', logicalCpus: 2, memoryBytes: 4_000_000_000 },
       tools: ToolName.options.map((name) => ({ name, availability: { kind: 'available', version: '1.2.3' } })),
-      harnesses: { codex: { kind: 'ready', models: ['catalog-codex-model', 'retry-model', 'fixture-result-model'] }, claude: { kind: 'ready', models: ['catalog-claude-model'] }, opencodeGo: { kind: 'ready' } },
+      harnesses: {
+        codex: { kind: 'ready', models: ['catalog-codex-model', 'retry-model', 'fixture-result-model'] },
+        claude: { kind: 'ready', models: ['catalog-claude-model'] },
+        opencodeGo: { kind: 'ready' },
+      },
       modelPolicy: 'provider-discovered-at-execution',
     },
   });
@@ -141,7 +145,11 @@ test('create full matrix with dropdown entrants, review pinned history, cancel, 
   await expect(page.getByRole('button', { name: /^Revision Rev 1/ })).toBeVisible();
   await page.screenshot({ path: '.artifacts/new-run-design.png' });
 });
-test('missing model, unavailable model discovery and no entrants cannot create a run', async ({ page, request, baseURL }) => {
+test('missing model, unavailable model discovery and no entrants cannot create a run', async ({
+  page,
+  request,
+  baseURL,
+}) => {
   if (!baseURL) throw new Error();
   const { suite, runtimeId } = await seed(request, baseURL);
   await selectSuite(page, suite, runtimeId);
@@ -297,12 +305,20 @@ test('run management shows terminal reasons and downloads files without executin
   await expect(page.getByRole('region', { name: 'Attempt results' })).toContainText('Model unavailable');
 });
 
-test('minor saves replace the revision picker entry; fixture repeats retain hidden API settings and show their source', async ({ page, request, baseURL }) => {
+test('minor saves replace the revision picker entry; fixture repeats retain hidden API settings and show their source', async ({
+  page,
+  request,
+  baseURL,
+}) => {
   if (!baseURL) throw new Error();
   const { suite, runtimeId } = await seed(request, baseURL);
   const response = await request.post(`/api/suites/${suite.content.suiteId}`, {
     headers: { origin: baseURL },
-    data: { expectedContentId: suite.content.contentId, change: 'minor', definition: { ...suite.content.definition, description: 'Latest minor edit' } },
+    data: {
+      expectedContentId: suite.content.contentId,
+      change: 'minor',
+      definition: { ...suite.content.definition, description: 'Latest minor edit' },
+    },
   });
   const latest = SuiteView.parse(await response.json());
   await selectSuite(page, suite, runtimeId);
@@ -313,28 +329,51 @@ test('minor saves replace the revision picker entry; fixture repeats retain hidd
   await select(page, 'Model 1', 'catalog-codex-model');
   const fresh = await create(page);
   expect(fresh.snapshot.content.contentId).toBe(latest.content.contentId);
-  const input = { requestId: randomUUID(), contentId: latest.content.contentId, runtimeId, source: 'fixture', selection: { kind: 'subset', categoryIds: [], taskIds: [suite.content.definition.categories[0]!.tasks[0]!.id] }, entrants: [{ id: randomUUID(), harness: 'codex', model: 'catalog-codex-model', settings: { timeoutMs: 45000 } }] };
+  const input = {
+    requestId: randomUUID(),
+    contentId: latest.content.contentId,
+    runtimeId,
+    source: 'fixture',
+    selection: { kind: 'subset', categoryIds: [], taskIds: [suite.content.definition.categories[0]!.tasks[0]!.id] },
+    entrants: [{ id: randomUUID(), harness: 'codex', model: 'catalog-codex-model', settings: { timeoutMs: 45000 } }],
+  };
   const fixtureResponse = await request.post('/api/configured-runs', { headers: { origin: baseURL }, data: input });
   expect(fixtureResponse.ok(), await fixtureResponse.text()).toBeTruthy();
   const fixture = ConfiguredRunView.parse(await fixtureResponse.json());
   await request.post(`/api/configured-runs/${fixture.runId}/cancel`, { headers: { origin: baseURL }, data: {} });
   const minorResponse = await request.post(`/api/suites/${suite.content.suiteId}`, {
     headers: { origin: baseURL },
-    data: { expectedContentId: latest.content.contentId, change: 'minor', definition: { ...latest.content.definition, description: 'Edited after the original run' } },
+    data: {
+      expectedContentId: latest.content.contentId,
+      change: 'minor',
+      definition: { ...latest.content.definition, description: 'Edited after the original run' },
+    },
   });
   const newer = SuiteView.parse(await minorResponse.json());
   const revisionResponse = await request.post(`/api/suites/${suite.content.suiteId}`, {
     headers: { origin: baseURL },
-    data: { expectedContentId: newer.content.contentId, change: 'revision', definition: { ...newer.content.definition, description: 'A later revision' } },
+    data: {
+      expectedContentId: newer.content.contentId,
+      change: 'revision',
+      definition: { ...newer.content.definition, description: 'A later revision' },
+    },
   });
   expect(revisionResponse.ok()).toBeTruthy();
   await page.goto(`/?view=runs&run=${fixture.runId}`);
   await page.getByRole('button', { name: 'All runs', exact: true }).click();
-  const card = page.getByRole('article').filter({ hasText: 'Cancelled' }).filter({ hasText: suite.content.definition.title });
+  const card = page
+    .getByRole('article')
+    .filter({ hasText: 'Cancelled' })
+    .filter({ hasText: suite.content.definition.title });
   let releaseHistory!: () => void;
-  const historyGate = new Promise<void>((resolve) => { releaseHistory = resolve; });
+  const historyGate = new Promise<void>((resolve) => {
+    releaseHistory = resolve;
+  });
   const historyUrl = `**/api/suites/${suite.content.suiteId}/history`;
-  await page.route(historyUrl, async (route) => { await historyGate; await route.continue(); });
+  await page.route(historyUrl, async (route) => {
+    await historyGate;
+    await route.continue();
+  });
   await card.getByRole('button', { name: 'Run again' }).click();
   await expect(page.getByRole('button', { name: /^(Start|Queue) run$/ })).toBeDisabled();
   releaseHistory();

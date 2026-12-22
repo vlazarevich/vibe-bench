@@ -19,7 +19,7 @@
   color: var(--text-muted);
 }
 .vb-mono {
-  font: 400 12px/16px var(--font-mono, 'JetBrains Mono', ui-monospace, monospace);
+  font: 400 12px / 16px var(--font-mono, "JetBrains Mono", ui-monospace, monospace);
 }
 .vb-num {
   font-variant-numeric: tabular-nums;
@@ -57,14 +57,14 @@
 .vb-app svg {
   display: block;
 }
-[data-theme='dark'] .vb-app[data-app='opencode'] svg {
+[data-theme="dark"] .vb-app[data-app="opencode"] svg {
   filter: invert(1);
 }
 .vb-app-missing svg {
   filter: grayscale(1);
   opacity: 0.4;
 }
-[data-theme='dark'] .vb-app-missing[data-app='opencode'] svg {
+[data-theme="dark"] .vb-app-missing[data-app="opencode"] svg {
   filter: invert(1) grayscale(1);
   opacity: 0.4;
 }
@@ -84,7 +84,7 @@
 
 /* ---------------- Button ---------------- */
 .vb-btn {
-  font: var(--text-ui-label, 600 13px/16px var(--font-body, Manrope, system-ui, sans-serif));
+  font: var(--text-ui-label, 600 13px / 16px var(--font-body, Manrope, system-ui, sans-serif));
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -121,7 +121,7 @@
 .vb-btn-secondary .vb-ico {
   color: var(--text-accent);
 }
-[data-theme='dark'] .vb-btn-secondary .vb-ico {
+[data-theme="dark"] .vb-btn-secondary .vb-ico {
   color: inherit;
 }
 .vb-btn-secondary:hover:not(:disabled) {
@@ -247,7 +247,7 @@
   gap: var(--space-half);
   border-radius: var(--radius-pill);
   white-space: nowrap;
-  font: var(--text-label-md, 400 12px/1.2 var(--font-body, Manrope, system-ui, sans-serif));
+  font: var(--text-label-md, 400 12px / 1.2 var(--font-body, Manrope, system-ui, sans-serif));
   letter-spacing: 0.03em;
   text-transform: uppercase;
   font-variant-numeric: tabular-nums;
@@ -292,7 +292,7 @@
   border: 1px solid var(--border-strong);
   background: var(--bg-surface);
   color: var(--text-primary);
-  font: var(--text-ui-label, 600 13px/16px var(--font-body, Manrope, system-ui, sans-serif));
+  font: var(--text-ui-label, 600 13px / 16px var(--font-body, Manrope, system-ui, sans-serif));
   cursor: pointer;
   white-space: nowrap;
   transition:
@@ -345,7 +345,7 @@
   min-width: 0;
 }
 .vb-field-label {
-  font: var(--text-ui-label, 600 13px/16px var(--font-body, Manrope, system-ui, sans-serif));
+  font: var(--text-ui-label, 600 13px / 16px var(--font-body, Manrope, system-ui, sans-serif));
   color: var(--text-primary);
 }
 .vb-field-msg {
@@ -374,7 +374,7 @@
   border: 1px solid var(--border-strong);
   background: var(--bg-surface);
   color: var(--text-primary);
-  font: var(--text-body-sm, 400 14px/20px var(--font-body, Manrope, system-ui, sans-serif));
+  font: var(--text-body-sm, 400 14px / 20px var(--font-body, Manrope, system-ui, sans-serif));
   transition:
     border-color 0.15s,
     background 0.15s;
@@ -386,7 +386,7 @@ textarea.vb-input {
   line-height: 20px;
 }
 .vb-input.is-mono {
-  font: 400 12px/18px var(--font-mono, 'JetBrains Mono', ui-monospace, monospace);
+  font: 400 12px / 18px var(--font-mono, "JetBrains Mono", ui-monospace, monospace);
 }
 .vb-input.has-icon {
   padding-left: 36px;
@@ -497,7 +497,7 @@ textarea.vb-input {
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-lg);
   color: var(--text-primary);
-  font: var(--text-body-sm, 400 14px/20px var(--font-body, Manrope, system-ui, sans-serif));
+  font: var(--text-body-sm, 400 14px / 20px var(--font-body, Manrope, system-ui, sans-serif));
   outline: none;
   animation: vb-select-in 0.12s ease-out;
 }
@@ -534,7 +534,7 @@ textarea.vb-input {
   flex: none;
   color: var(--text-accent);
 }
-.vb-select-opt[aria-disabled='true'] {
+.vb-select-opt[aria-disabled="true"] {
   color: var(--text-subtle);
   cursor: not-allowed;
 }
@@ -622,7 +622,7 @@ textarea.vb-input {
   background: var(--bg-sunken);
 }
 .vb-check label {
-  font: var(--text-body-sm, 400 14px/20px var(--font-body, Manrope, system-ui, sans-serif));
+  font: var(--text-body-sm, 400 14px / 20px var(--font-body, Manrope, system-ui, sans-serif));
   color: var(--text-primary);
   cursor: pointer;
   display: flex;
@@ -671,16 +671,16 @@ textarea.vb-input {
     transform 0.15s,
     background 0.15s;
 }
-.vb-switch-track[aria-checked='true'] {
+.vb-switch-track[aria-checked="true"] {
   background: var(--fill-accent);
   border-color: var(--fill-accent);
 }
-.vb-switch-track[aria-checked='true'] .vb-switch-thumb {
+.vb-switch-track[aria-checked="true"] .vb-switch-thumb {
   transform: translateX(16px);
   background: var(--text-on-fill);
 }
 .vb-switch label {
-  font: var(--text-body-sm, 400 14px/20px var(--font-body, Manrope, system-ui, sans-serif));
+  font: var(--text-body-sm, 400 14px / 20px var(--font-body, Manrope, system-ui, sans-serif));
   color: var(--text-primary);
   cursor: pointer;
 }
@@ -707,7 +707,7 @@ textarea.vb-input {
   border: 0;
   background: none;
   color: var(--text-muted);
-  font: var(--text-ui-label, 600 13px/16px var(--font-body, Manrope, system-ui, sans-serif));
+  font: var(--text-ui-label, 600 13px / 16px var(--font-body, Manrope, system-ui, sans-serif));
   cursor: pointer;
 }
 .vb-tab:hover:not(:disabled) {
@@ -717,7 +717,7 @@ textarea.vb-input {
   color: var(--text-primary);
 }
 .vb-tab.is-active::after {
-  content: '';
+  content: "";
   position: absolute;
   left: 0;
   right: 0;
@@ -738,7 +738,7 @@ textarea.vb-input {
   border-radius: var(--radius-pill);
   background: var(--bg-sunken);
   color: var(--text-muted);
-  font: 600 11px/18px var(--font-body, Manrope, system-ui, sans-serif);
+  font: 600 11px / 18px var(--font-body, Manrope, system-ui, sans-serif);
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
@@ -769,7 +769,7 @@ textarea.vb-input {
   box-shadow: var(--shadow-lg);
   padding: 12px 14px;
   color: var(--text-primary);
-  font: var(--text-body-sm, 400 14px/20px var(--font-body, Manrope, system-ui, sans-serif));
+  font: var(--text-body-sm, 400 14px / 20px var(--font-body, Manrope, system-ui, sans-serif));
   text-align: left;
 }
 .vb-pop-flush {
@@ -796,7 +796,7 @@ textarea.vb-input {
   border-radius: var(--radius-card);
   background: none;
   color: var(--text-primary);
-  font: var(--text-body-sm, 400 14px/20px var(--font-body, Manrope, system-ui, sans-serif));
+  font: var(--text-body-sm, 400 14px / 20px var(--font-body, Manrope, system-ui, sans-serif));
   text-align: left;
   cursor: pointer;
 }
@@ -841,7 +841,7 @@ textarea.vb-input {
   border-radius: var(--radius-card);
   background: var(--text-primary);
   color: var(--bg-surface);
-  font: 500 12px/16px var(--font-body, Manrope, system-ui, sans-serif);
+  font: 500 12px / 16px var(--font-body, Manrope, system-ui, sans-serif);
   box-shadow: var(--shadow-lg);
   pointer-events: none;
   opacity: 0;
@@ -873,7 +873,7 @@ textarea.vb-input {
 .vb-dialog-meta {
   margin-left: var(--space-base);
   color: var(--text-muted);
-  font: var(--text-body-sm, 400 14px/20px var(--font-body, Manrope, system-ui, sans-serif));
+  font: var(--text-body-sm, 400 14px / 20px var(--font-body, Manrope, system-ui, sans-serif));
 }
 .vb-dialog-inline {
   display: flex;
@@ -890,7 +890,7 @@ textarea.vb-input {
   box-shadow: var(--shadow-lg);
   padding: 20px var(--space-card) var(--space-card);
   color: var(--text-primary);
-  font: var(--text-body-sm, 400 14px/20px var(--font-body, Manrope, system-ui, sans-serif));
+  font: var(--text-body-sm, 400 14px / 20px var(--font-body, Manrope, system-ui, sans-serif));
   text-align: left;
 }
 .vb-dialog-sm {
@@ -910,7 +910,7 @@ textarea.vb-input {
 .vb-dialog-head h2 {
   flex: 1;
   margin: 0;
-  font: var(--text-heading-md, 600 18px/24px var(--font-display, Inter, system-ui, sans-serif));
+  font: var(--text-heading-md, 600 18px / 24px var(--font-display, Inter, system-ui, sans-serif));
 }
 .vb-dialog-x {
   margin-right: -6px;
@@ -918,7 +918,7 @@ textarea.vb-input {
 .vb-dialog-desc {
   margin: var(--space-base) 0 0;
   color: var(--text-muted);
-  font: var(--text-body-sm, 400 14px/20px var(--font-body, Manrope, system-ui, sans-serif));
+  font: var(--text-body-sm, 400 14px / 20px var(--font-body, Manrope, system-ui, sans-serif));
 }
 .vb-dialog-body {
   margin-top: var(--space-gap);
@@ -939,7 +939,7 @@ textarea.vb-input {
   border-collapse: collapse;
   table-layout: fixed;
   background: var(--bg-surface);
-  font: var(--text-body-sm, 400 14px/20px var(--font-body, Manrope, system-ui, sans-serif));
+  font: var(--text-body-sm, 400 14px / 20px var(--font-body, Manrope, system-ui, sans-serif));
   color: var(--text-primary);
 }
 .vb-table th {
@@ -948,7 +948,7 @@ textarea.vb-input {
   padding: 0 var(--space-gap);
   background: var(--bg-sunken);
   color: var(--text-muted);
-  font: var(--text-label-md, 400 12px/1.2 var(--font-body, Manrope, system-ui, sans-serif));
+  font: var(--text-label-md, 400 12px / 1.2 var(--font-body, Manrope, system-ui, sans-serif));
   letter-spacing: 0.03em;
   text-transform: uppercase;
   border-bottom: 1px solid var(--border-default);
@@ -968,7 +968,7 @@ textarea.vb-input {
   border-bottom: 0;
 }
 .vb-table td.is-mono {
-  font: 400 12px/16px var(--font-mono, 'JetBrains Mono', ui-monospace, monospace);
+  font: 400 12px / 16px var(--font-mono, "JetBrains Mono", ui-monospace, monospace);
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -978,10 +978,10 @@ textarea.vb-input {
 .vb-table tbody tr:hover td {
   background: var(--bg-hover);
 }
-.vb-table tbody tr[aria-selected='true'] td {
+.vb-table tbody tr[aria-selected="true"] td {
   background: var(--bg-selected);
 }
-.vb-table tbody tr[aria-selected='true'] td:first-child {
+.vb-table tbody tr[aria-selected="true"] td:first-child {
   box-shadow: inset 2px 0 0 var(--border-selected);
   font-weight: 600;
 }
@@ -1017,22 +1017,22 @@ textarea.vb-input {
 .vb-card-eyebrow {
   margin-bottom: var(--space-base);
   color: var(--text-accent);
-  font: var(--text-label-md, 400 12px/1.2 var(--font-body, Manrope, system-ui, sans-serif));
+  font: var(--text-label-md, 400 12px / 1.2 var(--font-body, Manrope, system-ui, sans-serif));
   letter-spacing: 0.03em;
   text-transform: uppercase;
 }
 .vb-card-title {
   margin: 0 0 var(--space-half);
-  font: var(--text-heading-sm, 600 15px/20px var(--font-display, Inter, system-ui, sans-serif));
+  font: var(--text-heading-sm, 600 15px / 20px var(--font-display, Inter, system-ui, sans-serif));
 }
 .vb-card-body {
   color: var(--text-muted);
-  font: var(--text-body-sm, 400 14px/20px var(--font-body, Manrope, system-ui, sans-serif));
+  font: var(--text-body-sm, 400 14px / 20px var(--font-body, Manrope, system-ui, sans-serif));
 }
 .vb-card-meta {
   margin-top: var(--space-gap);
   color: var(--text-muted);
-  font: var(--text-label-md, 400 12px/1.2 var(--font-body, Manrope, system-ui, sans-serif));
+  font: var(--text-label-md, 400 12px / 1.2 var(--font-body, Manrope, system-ui, sans-serif));
   letter-spacing: 0.03em;
   text-transform: uppercase;
   font-variant-numeric: tabular-nums;
@@ -1056,7 +1056,7 @@ textarea.vb-input {
   align-items: center;
   gap: var(--space-base);
   padding: 12px var(--space-gap);
-  font: 600 14px/20px var(--font-body, Manrope, system-ui, sans-serif);
+  font: 600 14px / 20px var(--font-body, Manrope, system-ui, sans-serif);
   cursor: pointer;
 }
 .vb-accordion summary::-webkit-details-marker {
@@ -1079,7 +1079,7 @@ textarea.vb-input {
 .vb-acc-body {
   padding: 0 var(--space-gap) 12px;
   color: var(--text-muted);
-  font: var(--text-body-sm, 400 14px/20px var(--font-body, Manrope, system-ui, sans-serif));
+  font: var(--text-body-sm, 400 14px / 20px var(--font-body, Manrope, system-ui, sans-serif));
 }
 
 /* ---------------- Sidebar ---------------- */
@@ -1113,7 +1113,7 @@ textarea.vb-input {
   height: 40px;
   padding: 0 14px;
   margin-bottom: var(--space-gap);
-  font: 500 18px/1 var(--font-display, Inter, system-ui, sans-serif);
+  font: 500 18px / 1 var(--font-display, Inter, system-ui, sans-serif);
   letter-spacing: -0.01em;
   white-space: nowrap;
 }
@@ -1144,7 +1144,7 @@ textarea.vb-input {
   margin-top: var(--space-base) !important;
 }
 .vb-side-foot::before {
-  content: '';
+  content: "";
   position: absolute;
   top: 0;
   left: 14px;
@@ -1168,7 +1168,7 @@ textarea.vb-input {
   border-radius: 0;
   background: none;
   color: var(--text-muted);
-  font: 500 14px/20px var(--font-body, Manrope, system-ui, sans-serif);
+  font: 500 14px / 20px var(--font-body, Manrope, system-ui, sans-serif);
   text-decoration: none;
   text-align: left;
   white-space: nowrap;
@@ -1185,13 +1185,13 @@ textarea.vb-input {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
-.vb-side-link[aria-current='page'] {
+.vb-side-link[aria-current="page"] {
   background: var(--bg-selected);
   color: var(--text-accent);
   font-weight: 600;
 }
-.vb-side-link[aria-current='page']::before {
-  content: '';
+.vb-side-link[aria-current="page"]::before {
+  content: "";
   position: absolute;
   left: 0;
   top: 0;
@@ -1221,11 +1221,11 @@ textarea.vb-input {
   border-radius: var(--radius-pill);
   background: var(--bg-sunken);
   color: var(--text-muted);
-  font: 600 11px/20px var(--font-body, Manrope, system-ui, sans-serif);
+  font: 600 11px / 20px var(--font-body, Manrope, system-ui, sans-serif);
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
-.vb-side-link[aria-current='page'] .vb-side-count {
+.vb-side-link[aria-current="page"] .vb-side-count {
   background: var(--bg-accent-soft);
   color: var(--text-primary);
 }
@@ -1261,7 +1261,7 @@ textarea.vb-input {
 }
 .vb-tree {
   color: var(--text-primary);
-  font: var(--text-body-sm, 400 14px/20px var(--font-body, Manrope, system-ui, sans-serif));
+  font: var(--text-body-sm, 400 14px / 20px var(--font-body, Manrope, system-ui, sans-serif));
 }
 /* One level = the chevron slot plus its gap (16 + 8 = 24px), so a child's chevron sits under its parent's icon and the child's icon under the parent's text. The guide runs under the parent's chevron. */
 .vb-tree ul {
@@ -1285,12 +1285,12 @@ textarea.vb-input {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
-.vb-tree-row[aria-selected='true'] {
+.vb-tree-row[aria-selected="true"] {
   background: var(--bg-selected);
   font-weight: 600;
 }
-.vb-tree-row[aria-selected='true']::before {
-  content: '';
+.vb-tree-row[aria-selected="true"]::before {
+  content: "";
   position: absolute;
   left: 0;
   top: 4px;
@@ -1307,7 +1307,7 @@ textarea.vb-input {
   color: var(--text-muted);
   transition: transform 0.15s;
 }
-.vb-tree-row[aria-expanded='true'] .vb-tree-chev {
+.vb-tree-row[aria-expanded="true"] .vb-tree-chev {
   transform: rotate(90deg);
 }
 .vb-tree-name {
@@ -1321,7 +1321,7 @@ textarea.vb-input {
   flex: none;
   color: var(--text-muted);
 }
-.vb-tree-row[aria-selected='true'] .vb-tree-icon {
+.vb-tree-row[aria-selected="true"] .vb-tree-icon {
   color: var(--text-accent);
 }
 .vb-tree-acts {
@@ -1333,7 +1333,7 @@ textarea.vb-input {
 .vb-tree-acts.is-on,
 .vb-tree-row:hover .vb-tree-acts,
 .vb-tree-row:focus .vb-tree-acts,
-.vb-tree-row[aria-selected='true'] .vb-tree-acts {
+.vb-tree-row[aria-selected="true"] .vb-tree-acts {
   display: inline-flex;
 }
 @media (hover: none) {
@@ -1360,7 +1360,7 @@ textarea.vb-input {
 .vb-tree-act.is-ok {
   color: var(--status-success);
 }
-.vb-tree-row[aria-selected='true'] .vb-tree-act:hover {
+.vb-tree-row[aria-selected="true"] .vb-tree-act:hover {
   background: var(--bg-surface);
 }
 .vb-tree-input {
@@ -1385,7 +1385,7 @@ textarea.vb-input {
 }
 .vb-tree-meta {
   color: var(--text-muted);
-  font: var(--text-label-md, 400 12px/1.2 var(--font-body, Manrope, system-ui, sans-serif));
+  font: var(--text-label-md, 400 12px / 1.2 var(--font-body, Manrope, system-ui, sans-serif));
   letter-spacing: 0.03em;
   text-transform: uppercase;
   font-variant-numeric: tabular-nums;
@@ -1395,7 +1395,7 @@ textarea.vb-input {
   display: inline-flex;
   align-items: center;
   gap: var(--space-half);
-  font: var(--text-label-md, 400 12px/1.2 var(--font-body, Manrope, system-ui, sans-serif));
+  font: var(--text-label-md, 400 12px / 1.2 var(--font-body, Manrope, system-ui, sans-serif));
   letter-spacing: 0.03em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -1406,13 +1406,13 @@ textarea.vb-input {
   padding: 0 8px 0 7px;
   border-color: var(--border-default);
 }
-.vb-cap[aria-expanded='true'] {
+.vb-cap[aria-expanded="true"] {
   background: var(--bg-hover);
   border-color: var(--border-strong);
 }
 .vb-cap-word {
   margin-left: 6px;
-  font: var(--text-label-md, 400 12px/1.2 var(--font-body, Manrope, system-ui, sans-serif));
+  font: var(--text-label-md, 400 12px / 1.2 var(--font-body, Manrope, system-ui, sans-serif));
   letter-spacing: 0.03em;
   text-transform: uppercase;
   color: var(--text-muted);
@@ -1424,7 +1424,7 @@ textarea.vb-input {
   color: var(--text-muted);
   transition: transform 0.15s;
 }
-.vb-cap[aria-expanded='true'] .vb-cap-chev {
+.vb-cap[aria-expanded="true"] .vb-cap-chev {
   transform: rotate(180deg);
 }
 .vb-cap-missing {
@@ -1456,7 +1456,7 @@ textarea.vb-input {
   gap: var(--space-base);
 }
 .vb-cap-title b {
-  font: 600 15px/18px var(--font-display, Inter, system-ui, sans-serif);
+  font: 600 15px / 18px var(--font-display, Inter, system-ui, sans-serif);
 }
 .vb-cap-sub {
   display: flex;
@@ -1524,7 +1524,7 @@ textarea.vb-input {
 .vb-cell-suffix {
   margin-left: var(--space-base);
   color: var(--text-muted);
-  font: var(--text-code-sm, 400 12px/18px var(--font-mono, 'JetBrains Mono', ui-monospace, monospace));
+  font: var(--text-code-sm, 400 12px / 18px var(--font-mono, "JetBrains Mono", ui-monospace, monospace));
 }
 .vb-link:hover {
   text-decoration: underline;
@@ -1597,7 +1597,7 @@ textarea.vb-input {
   padding: 1px 6px;
   border-radius: 6px;
   color: var(--text-muted);
-  font: var(--text-code-sm, 400 12px/18px var(--font-mono, 'JetBrains Mono', ui-monospace, monospace));
+  font: var(--text-code-sm, 400 12px / 18px var(--font-mono, "JetBrains Mono", ui-monospace, monospace));
 }
 .vb-md-meta.is-flash {
   animation: vb-flash 1.6s ease-out;
@@ -1617,7 +1617,7 @@ textarea.vb-input {
   flex: 0 1 auto;
   min-width: 0;
   margin: 0;
-  font: var(--text-heading-sm, 600 15px/20px var(--font-display, Inter, system-ui, sans-serif));
+  font: var(--text-heading-sm, 600 15px / 20px var(--font-display, Inter, system-ui, sans-serif));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1675,7 +1675,7 @@ textarea.vb-input {
 .vb-ctable-lab {
   margin-bottom: 4px;
   color: var(--text-muted);
-  font: var(--text-label-md, 400 12px/1.2 var(--font-body, Manrope, system-ui, sans-serif));
+  font: var(--text-label-md, 400 12px / 1.2 var(--font-body, Manrope, system-ui, sans-serif));
   letter-spacing: 0.03em;
   text-transform: uppercase;
 }
@@ -1694,7 +1694,7 @@ textarea.vb-input {
 .vb-ctable table {
   border-collapse: collapse;
   table-layout: fixed;
-  font: 400 13px/18px var(--font-body, Manrope, system-ui, sans-serif);
+  font: 400 13px / 18px var(--font-body, Manrope, system-ui, sans-serif);
 }
 .vb-ctable td {
   height: 30px;
@@ -1716,7 +1716,7 @@ textarea.vb-input {
   color: var(--text-muted);
 }
 .vb-ctable td.is-mono {
-  font: var(--text-code-sm, 400 12px/16px var(--font-mono, 'JetBrains Mono', ui-monospace, monospace));
+  font: var(--text-code-sm, 400 12px / 16px var(--font-mono, "JetBrains Mono", ui-monospace, monospace));
 }
 
 /* ---------------- RuntimeCard ---------------- */
@@ -1729,7 +1729,7 @@ textarea.vb-input {
   box-shadow: var(--shadow-sm);
   transition: box-shadow 0.15s;
   color: var(--text-primary);
-  font: var(--text-body-sm, 400 14px/20px var(--font-body, Manrope, system-ui, sans-serif));
+  font: var(--text-body-sm, 400 14px / 20px var(--font-body, Manrope, system-ui, sans-serif));
 }
 .vb-rt:hover {
   box-shadow: var(--shadow-lg);
@@ -1789,7 +1789,7 @@ textarea.vb-input {
 }
 .vb-rt-name h3 {
   margin: 0;
-  font: 600 15px/22px var(--font-display, Inter, system-ui, sans-serif);
+  font: 600 15px / 22px var(--font-display, Inter, system-ui, sans-serif);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1829,7 +1829,7 @@ textarea.vb-input {
 }
 .vb-rt-field > dt {
   color: var(--text-muted);
-  font: var(--text-label-md, 400 12px/1.2 var(--font-body, Manrope, system-ui, sans-serif));
+  font: var(--text-label-md, 400 12px / 1.2 var(--font-body, Manrope, system-ui, sans-serif));
   letter-spacing: 0.03em;
   text-transform: uppercase;
 }
@@ -2016,7 +2016,7 @@ textarea.vb-input {
   border-radius: var(--radius-pill);
   background: var(--bg-sunken);
   color: var(--text-muted);
-  font: 600 11px/20px var(--font-body, Manrope, system-ui, sans-serif);
+  font: 600 11px / 20px var(--font-body, Manrope, system-ui, sans-serif);
   font-variant-numeric: tabular-nums;
 }
 /* Buttons rendered as links (href) keep the button look whatever link styles the page or a parent sets. */
@@ -2078,7 +2078,7 @@ a.vb-btn.vb-btn-danger:visited {
   border-radius: var(--radius-pill);
   background: transparent;
   color: var(--text-muted);
-  font: var(--text-ui-label, 600 13px/16px var(--font-body, Manrope, system-ui, sans-serif));
+  font: var(--text-ui-label, 600 13px / 16px var(--font-body, Manrope, system-ui, sans-serif));
   cursor: pointer;
   white-space: nowrap;
 }
@@ -2145,11 +2145,11 @@ a.vb-btn.vb-btn-danger:visited {
   border-radius: 7px;
   background: var(--bg-accent-soft);
   color: var(--text-primary);
-  font: 700 13px/1 var(--font-display, var(--font-body));
+  font: 700 13px / 1 var(--font-display, var(--font-body));
 }
 .vb-ep-title {
   margin: 0;
-  font: var(--text-ui-label, 600 13px/16px var(--font-body));
+  font: var(--text-ui-label, 600 13px / 16px var(--font-body));
   font-size: 14px;
   white-space: nowrap;
 }
@@ -2179,7 +2179,7 @@ a.vb-btn.vb-btn-danger:visited {
   border-radius: var(--radius-pill);
   background: transparent;
   color: var(--text-muted);
-  font: 700 13px/1 var(--font-display, var(--font-body));
+  font: 700 13px / 1 var(--font-display, var(--font-body));
   cursor: pointer;
 }
 .vb-rpick-opt:hover:not(:disabled) {
@@ -2230,7 +2230,7 @@ a.vb-btn.vb-btn-danger:visited {
 
 /* ---- Text output ---- */
 .vb-txt {
-  font: var(--text-body-md, 400 15px/24px var(--font-body));
+  font: var(--text-body-md, 400 15px / 24px var(--font-body));
   color: var(--text-primary);
   max-width: 72ch;
 }
@@ -2387,7 +2387,7 @@ a.vb-btn.vb-btn-danger:visited {
   color: var(--text-muted);
   transition: transform 0.15s;
 }
-.vb-diff-fh[aria-expanded='true'] .vb-diff-chev {
+.vb-diff-fh[aria-expanded="true"] .vb-diff-chev {
   transform: rotate(90deg);
 }
 .vb-diff-path {
@@ -2400,7 +2400,7 @@ a.vb-btn.vb-btn-danger:visited {
   border-radius: var(--radius-pill);
   background: var(--status-success-bg);
   color: var(--status-success);
-  font: 600 11px/18px var(--font-body);
+  font: 600 11px / 18px var(--font-body);
   text-transform: uppercase;
   letter-spacing: 0.03em;
 }
@@ -2419,7 +2419,7 @@ a.vb-btn.vb-btn-danger:visited {
 .vb-diff table {
   border-collapse: collapse;
   width: 100%;
-  font: var(--text-code-sm, 400 12.5px/20px var(--font-mono, ui-monospace, monospace));
+  font: var(--text-code-sm, 400 12.5px / 20px var(--font-mono, ui-monospace, monospace));
 }
 .vb-diff td {
   padding: 0 8px;
@@ -2652,7 +2652,7 @@ a.vb-btn.vb-btn-danger:visited {
   align-items: baseline;
   gap: var(--space-base);
   margin: 0;
-  font: 600 15px/18px var(--font-display, Inter, system-ui, sans-serif);
+  font: 600 15px / 18px var(--font-display, Inter, system-ui, sans-serif);
   color: var(--text-primary);
 }
 .vb-pop-meta {
@@ -2683,7 +2683,7 @@ a.vb-btn.vb-btn-danger:visited {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font: var(--text-ui-label, 600 13px/16px var(--font-body, Manrope, system-ui, sans-serif));
+  font: var(--text-ui-label, 600 13px / 16px var(--font-body, Manrope, system-ui, sans-serif));
   color: var(--text-primary);
 }
 .vb-scoreseg {
@@ -2723,7 +2723,7 @@ a.vb-btn.vb-btn-danger:visited {
 .vb-scoreseg-val {
   flex: 1 1 0;
   text-align: center;
-  font: 700 12px/28px var(--font-body, Manrope, system-ui, sans-serif);
+  font: 700 12px / 28px var(--font-body, Manrope, system-ui, sans-serif);
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
   user-select: none;
@@ -2798,7 +2798,7 @@ a.vb-btn.vb-btn-danger:visited {
   border-radius: var(--radius-pill);
   background: transparent;
   color: var(--text-muted);
-  font: var(--text-ui-label, 600 13px/16px var(--font-body, Manrope, system-ui, sans-serif));
+  font: var(--text-ui-label, 600 13px / 16px var(--font-body, Manrope, system-ui, sans-serif));
   cursor: pointer;
 }
 .vb-scoreseg-thumb-opt:hover {
@@ -2867,7 +2867,7 @@ a.vb-btn.vb-btn-danger:visited {
   height: 0.6em;
   opacity: 0.8;
 }
-[data-theme='dark'] .vb-token {
+[data-theme="dark"] .vb-token {
   color: var(--text-primary);
 }
 
@@ -2885,7 +2885,7 @@ a.vb-btn.vb-btn-danger:visited {
   border-radius: var(--radius-card);
   background: transparent;
   color: var(--text-primary);
-  font: 500 14px/20px var(--font-body, Manrope, system-ui, sans-serif);
+  font: 500 14px / 20px var(--font-body, Manrope, system-ui, sans-serif);
   text-align: left;
   cursor: pointer;
   flex: none;
@@ -2933,7 +2933,7 @@ a.vb-btn.vb-btn-danger:visited {
   min-height: 34px;
   padding: 0 8px;
   border-radius: var(--radius-card);
-  font: 500 14px/20px var(--font-body);
+  font: 500 14px / 20px var(--font-body);
   color: var(--text-primary);
   cursor: pointer;
 }
@@ -3002,7 +3002,7 @@ a.vb-btn.vb-btn-danger:visited {
 }
 .vb-clist-group {
   padding: 10px 8px 2px;
-  font: 600 11px/16px var(--font-body);
+  font: 600 11px / 16px var(--font-body);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text-muted);
@@ -3020,7 +3020,7 @@ a.vb-btn.vb-btn-danger:visited {
   border-radius: var(--radius-card);
   background: transparent;
   color: var(--text-muted);
-  font: 600 13px/16px var(--font-body);
+  font: 600 13px / 16px var(--font-body);
   cursor: pointer;
 }
 .vb-clist-more:hover {
@@ -3060,7 +3060,7 @@ a.vb-btn.vb-btn-danger:visited {
   display: inline-flex;
   align-items: baseline;
   gap: 8px;
-  font: var(--text-heading-sm, 600 16px/24px var(--font-display));
+  font: var(--text-heading-sm, 600 16px / 24px var(--font-display));
   color: var(--text-primary);
 }
 .vb-fpanel-actions {
@@ -3070,7 +3070,7 @@ a.vb-btn.vb-btn-danger:visited {
 }
 .vb-fpanel-group {
   padding: 20px 4px 4px;
-  font: 600 11px/16px var(--font-body);
+  font: 600 11px / 16px var(--font-body);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text-muted);
@@ -3088,7 +3088,7 @@ a.vb-btn.vb-btn-danger:visited {
   border: 0;
   background: transparent;
   color: var(--text-primary);
-  font: 600 14px/20px var(--font-body);
+  font: 600 14px / 20px var(--font-body);
   text-align: left;
   cursor: pointer;
 }
@@ -3112,7 +3112,7 @@ a.vb-btn.vb-btn-danger:visited {
   border-radius: 9px;
   background: var(--fill-accent);
   color: var(--text-on-fill);
-  font: 700 11px/18px var(--font-body);
+  font: 700 11px / 18px var(--font-body);
   text-align: center;
 }
 .vb-fsec-chev {
@@ -3130,7 +3130,7 @@ a.vb-btn.vb-btn-danger:visited {
 }
 .vb-fsec-caption {
   padding: 0 4px 8px;
-  font: 600 11px/16px var(--font-body);
+  font: 600 11px / 16px var(--font-body);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text-muted);
@@ -3179,7 +3179,7 @@ a.vb-btn.vb-btn-danger:visited {
   background: var(--bg-sunken);
   border-bottom: 1px solid var(--border-default);
   color: var(--text-muted);
-  font: 600 12px/16px var(--font-body);
+  font: 600 12px / 16px var(--font-body);
 }
 .vb-st-corner {
   left: 0;
@@ -3264,7 +3264,7 @@ a.vb-btn.vb-btn-danger:visited {
   padding-right: 16px;
   border-right: 1px solid var(--border-subtle);
   color: var(--text-primary);
-  font: 500 14px/20px var(--font-body);
+  font: 500 14px / 20px var(--font-body);
 }
 .vb-st-td {
   border-right: 1px solid var(--border-subtle);
@@ -3312,7 +3312,7 @@ a.vb-btn.vb-btn-danger:visited {
   transform: rotate(-90deg);
   transition: transform 0.15s;
 }
-.vb-st-toggle[aria-expanded='true'] .vb-st-chev {
+.vb-st-toggle[aria-expanded="true"] .vb-st-chev {
   transform: none;
 }
 .vb-st-spacer {
@@ -3438,7 +3438,7 @@ a.vb-btn.vb-btn-danger:visited {
   height: 32px;
   display: grid;
   place-items: center;
-  font: 700 14px/20px var(--font-body);
+  font: 700 14px / 20px var(--font-body);
 }
 .vb-cal-grid {
   display: grid;
@@ -3450,7 +3450,7 @@ a.vb-btn.vb-btn-danger:visited {
   height: 28px;
   display: grid;
   place-items: center;
-  font: 600 12px/16px var(--font-body);
+  font: 600 12px / 16px var(--font-body);
   color: var(--text-muted);
 }
 .vb-cal-day {
@@ -3459,7 +3459,7 @@ a.vb-btn.vb-btn-danger:visited {
   border: 0;
   background: transparent;
   color: var(--text-primary);
-  font: 500 13px/1 var(--font-body);
+  font: 500 13px / 1 var(--font-body);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
@@ -3542,13 +3542,13 @@ a.vb-btn.vb-btn-danger:visited {
   border-radius: 0;
   background: transparent;
   color: var(--text-primary);
-  font: 600 15px/1 var(--font-display, Inter, system-ui, sans-serif);
+  font: 600 15px / 1 var(--font-display, Inter, system-ui, sans-serif);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
   overflow: hidden;
 }
 .vb-scell:hover,
-.vb-scell[aria-expanded='true'] {
+.vb-scell[aria-expanded="true"] {
   background: var(--bg-hover);
 }
 .vb-scell:focus-visible {
@@ -3613,7 +3613,7 @@ a.vb-btn.vb-btn-danger:visited {
   gap: 10px;
 }
 .vb-scard-score {
-  font: 600 32px/36px var(--font-display, Inter, system-ui, sans-serif);
+  font: 600 32px / 36px var(--font-display, Inter, system-ui, sans-serif);
   font-variant-numeric: tabular-nums;
 }
 .vb-scard-delta {
@@ -3679,7 +3679,7 @@ a.vb-btn.vb-btn-danger:visited {
   background: var(--bg-surface);
 }
 .vb-stat-val {
-  font: 600 40px/44px var(--font-display, Inter, system-ui, sans-serif);
+  font: 600 40px / 44px var(--font-display, Inter, system-ui, sans-serif);
   letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
   color: var(--text-primary);

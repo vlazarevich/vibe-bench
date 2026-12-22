@@ -610,7 +610,9 @@ export function Sidebar({
             return (
               <li key={action.id}>
                 {collapsed ? (
-                  <Tooltip content={action.label} side="right">{button}</Tooltip>
+                  <Tooltip content={action.label} side="right">
+                    {button}
+                  </Tooltip>
                 ) : (
                   button
                 )}

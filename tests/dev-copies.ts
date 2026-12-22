@@ -14,12 +14,18 @@ export async function copyRepository(primary: string, worktrees: Record<string, 
     await mkdir(dirname(join(primary, file)), { recursive: true });
     await cp(file, join(primary, file));
   }
-  const git = (...args: string[]) => exec('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: primary });
+  const git = (...args: string[]) =>
+    exec(
+      'git',
+      ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', '-c', 'commit.gpgsign=false', ...args],
+      { cwd: primary },
+    );
   await git('init', '-q', '-b', 'main');
   await git('add', '.');
   await git('commit', '-qm', 'Copy');
   for (const [branch, path] of Object.entries(worktrees)) await git('worktree', 'add', '-q', '-b', branch, path);
-  for (const root of [primary, ...Object.values(worktrees)]) await symlink(resolve('node_modules'), join(root, 'node_modules'));
+  for (const root of [primary, ...Object.values(worktrees)])
+    await symlink(resolve('node_modules'), join(root, 'node_modules'));
   let portBase = 0;
   do portBase = 20_000 + Math.floor(Math.random() * 10_000);
   while (!(await Promise.all([1, 2, 3].map((slot) => portAvailable(portBase + slot)))).every(Boolean));

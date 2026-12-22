@@ -69,7 +69,8 @@ export function modelCatalog(
   key = process.env.ARTIFICIAL_ANALYSIS_API_KEY,
   transport: typeof fetch = fetch,
   // Blank means unset; compose passes empty strings for omitted values.
-  configuredEndpoint = process.env.VIBE_MODEL_CATALOG_URL?.trim() || 'https://artificialanalysis.ai/api/v2/language/models',
+  configuredEndpoint = process.env.VIBE_MODEL_CATALOG_URL?.trim() ||
+    'https://artificialanalysis.ai/api/v2/language/models',
 ) {
   const catalogEndpoint = CatalogEndpoint.parse(configuredEndpoint);
   let pending: Promise<ModelCatalog> | undefined;

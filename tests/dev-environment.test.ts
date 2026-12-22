@@ -7,7 +7,14 @@ import { join, resolve } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { parseEnv, promisify } from 'node:util';
 import { DashboardClient } from '../scripts/dev/client.ts';
-import { devPaths, portAvailable, readEnvironment, readState, writeState, type Environment } from '../scripts/dev/environment.ts';
+import {
+  devPaths,
+  portAvailable,
+  readEnvironment,
+  readState,
+  writeState,
+  type Environment,
+} from '../scripts/dev/environment.ts';
 import { seed } from '../scripts/dev/seed.ts';
 import { calm, writeControl } from '../scripts/dev/simulator.ts';
 import { copyRepository } from './dev-copies.ts';
@@ -41,7 +48,11 @@ let ambient: NodeJS.ProcessEnv;
 async function dev(root: string, ...args: string[]) {
   return exec(join(root, 'scripts/dev.sh'), args, { env: ambient }).then(
     ({ stdout, stderr }) => ({ code: 0, stdout, stderr }),
-    (error: { code: number; stdout: string; stderr: string }) => ({ code: error.code, stdout: error.stdout, stderr: error.stderr }),
+    (error: { code: number; stdout: string; stderr: string }) => ({
+      code: error.code,
+      stdout: error.stdout,
+      stderr: error.stderr,
+    }),
   );
 }
 async function ok(root: string, ...args: string[]) {
@@ -62,8 +73,14 @@ async function connect(root: string) {
 const pid = async (root: string, service: string) =>
   (JSON.parse(await readFile(join(root, '.local/dev/run', `${service}.json`), 'utf8')) as { pid: number }).pid;
 const variables = async (id: number) =>
-  Object.fromEntries((await readFile(`/proc/${id}/environ`, 'utf8')).split('\0').map((entry) => entry.split(/=(.*)/s).slice(0, 2)));
-const exists = (path: string) => stat(path).then(() => true, () => false);
+  Object.fromEntries(
+    (await readFile(`/proc/${id}/environ`, 'utf8')).split('\0').map((entry) => entry.split(/=(.*)/s).slice(0, 2)),
+  );
+const exists = (path: string) =>
+  stat(path).then(
+    () => true,
+    () => false,
+  );
 
 beforeAll(async () => {
   directory = await mkdtemp(join(tmpdir(), 'vibe dev '));
@@ -71,16 +88,19 @@ beforeAll(async () => {
   other = join(directory, 'other');
   const portBase = await copyRepository(primary, { other });
   await mkdir(join(primary, '.local'));
-  await writeFile(join(primary, '.local/dev.json'), JSON.stringify({
-    worktreeOrigin: 'https://wt{slot}.dev.example',
-    portBase,
-    maxSlots: 3,
-    env: {
-      VIBE_DEV_PASSWORD: { command: `echo "shared \$& #1's"` },
-      // Only a live start may run this.
-      ARTIFICIAL_ANALYSIS_API_KEY: { command: `touch '${join(directory, 'live-command')}'; echo machine-key` },
-    },
-  }));
+  await writeFile(
+    join(primary, '.local/dev.json'),
+    JSON.stringify({
+      worktreeOrigin: 'https://wt{slot}.dev.example',
+      portBase,
+      maxSlots: 3,
+      env: {
+        VIBE_DEV_PASSWORD: { command: `echo "shared $& #1's"` },
+        // Only a live start may run this.
+        ARTIFICIAL_ANALYSIS_API_KEY: { command: `touch '${join(directory, 'live-command')}'; echo machine-key` },
+      },
+    }),
+  );
   // This worktree replaces the managed defaults with a plain localhost address.
   await mkdir(join(other, '.local'));
   await writeFile(join(other, '.local/dev.json'), JSON.stringify({ portBase, maxSlots: 3 }));
@@ -90,7 +110,11 @@ beforeAll(async () => {
   const bin = join(directory, 'bin');
   await mkdir(bin);
   for (const name of ['codex', 'claude', 'opencode'])
-    await writeFile(join(bin, name), `#!/bin/sh\necho "${name} $*" >> '${canary}'\nexec '${process.execPath}' '${resolve('scripts/dev/simulated-harness.mjs')}' ${name} "$@"\n`, { mode: 0o755 });
+    await writeFile(
+      join(bin, name),
+      `#!/bin/sh\necho "${name} $*" >> '${canary}'\nexec '${process.execPath}' '${resolve('scripts/dev/simulated-harness.mjs')}' ${name} "$@"\n`,
+      { mode: 0o755 },
+    );
   await new Promise<void>((done) => catalog.listen(0, '127.0.0.1', done));
   const address = catalog.address();
   if (address === null || typeof address === 'string') throw new Error('Catalog has no port');
@@ -138,15 +162,35 @@ test('worktrees start side by side, offline, with separate addresses, access, an
 
   const client = await connect(primary);
   expect(await client.get('/api/dashboard/runs', DashboardRuns)).toHaveLength(runs.length);
-  expect((await client.get('/api/results?source=live&from=2000-01-01&to=2100-01-01', ResultsData)).observations.length).toBeGreaterThan(400);
-  expect((await client.get('/api/model-catalog', ModelCatalog)).models.map((model) => model.name)).toContain('Meridian (simulated)');
+  expect(
+    (await client.get('/api/results?source=live&from=2000-01-01&to=2100-01-01', ResultsData)).observations.length,
+  ).toBeGreaterThan(400);
+  expect((await client.get('/api/model-catalog', ModelCatalog)).models.map((model) => model.name)).toContain(
+    'Meridian (simulated)',
+  );
   for (const root of [primary, other]) {
     const runtimes = await (await connect(root)).get('/api/dashboard/runtimes', DashboardRuntimes);
-    expect(runtimes).toMatchObject([{ state: 'ready', registration: { harnesses: { codex: { kind: 'ready' }, claude: { kind: 'ready' }, opencodeGo: { kind: 'ready' } } } }]);
+    expect(runtimes).toMatchObject([
+      {
+        state: 'ready',
+        registration: {
+          harnesses: { codex: { kind: 'ready' }, claude: { kind: 'ready' }, opencodeGo: { kind: 'ready' } },
+        },
+      },
+    ]);
     for (const service of ['dashboard', 'runner']) {
       const env = await variables(await pid(root, service));
       expect(env.HOME).toBe(join(root, '.local/dev/home'));
-      for (const name of ['DATABASE_URL', 'POSTGRES_URL', 'PGHOST', 'ANTHROPIC_API_KEY', 'ARTIFICIAL_ANALYSIS_API_KEY', 'SSH_AUTH_SOCK', 'DBUS_SESSION_BUS_ADDRESS']) expect(env, name).not.toHaveProperty(name);
+      for (const name of [
+        'DATABASE_URL',
+        'POSTGRES_URL',
+        'PGHOST',
+        'ANTHROPIC_API_KEY',
+        'ARTIFICIAL_ANALYSIS_API_KEY',
+        'SSH_AUTH_SOCK',
+        'DBUS_SESSION_BUS_ADDRESS',
+      ])
+        expect(env, name).not.toHaveProperty(name);
     }
   }
   expect(await exists(canary)).toBe(false);
@@ -164,7 +208,11 @@ test('restarts, repeated seeding, runner control, and re-pairing keep existing w
   const suite = await client.get(`/api/suites/${listed!.suiteId}`, SuiteView);
   // Removing the seed's own identifiers must not make the seed add a second suite.
   const definition = { ...suite.content.definition, title: 'Edited by a reviewer', categories: [] };
-  await client.post(`/api/suites/${listed!.suiteId}`, SuiteView, { expectedContentId: suite.content.contentId, change: 'minor', definition });
+  await client.post(`/api/suites/${listed!.suiteId}`, SuiteView, {
+    expectedContentId: suite.content.contentId,
+    change: 'minor',
+    definition,
+  });
   const dashboard = await pid(primary, 'dashboard');
   const runner = await pid(primary, 'runner');
   await ok(primary, 'up');
@@ -178,7 +226,9 @@ test('restarts, repeated seeding, runner control, and re-pairing keep existing w
   const [runtime] = await client.get('/api/dashboard/runtimes', DashboardRuntimes);
   expect((await client.attempt('POST', `/api/runtimes/${runtime!.id}/revoke`, {})).status).toBe(200);
   await ok(primary, 'runner', 'start');
-  expect(await client.get('/api/dashboard/runtimes', DashboardRuntimes)).toMatchObject([{ id: runtime!.id, state: 'ready', connected: true }]);
+  expect(await client.get('/api/dashboard/runtimes', DashboardRuntimes)).toMatchObject([
+    { id: runtime!.id, state: 'ready', connected: true },
+  ]);
   expect(await pid(primary, 'dashboard')).toBe(dashboard);
 
   await ok(primary, 'down');
@@ -202,7 +252,13 @@ test('a failing or unknown machine setting is reported without its value and cha
   const config = JSON.parse(original) as { env: object };
   const dashboard = await pid(primary, 'dashboard');
   try {
-    await writeFile(path, JSON.stringify({ ...config, env: { ...config.env, ARTIFICIAL_ANALYSIS_API_KEY: { command: 'echo private-output >&2; exit 1' } } }));
+    await writeFile(
+      path,
+      JSON.stringify({
+        ...config,
+        env: { ...config.env, ARTIFICIAL_ANALYSIS_API_KEY: { command: 'echo private-output >&2; exit 1' } },
+      }),
+    );
     const failed = await dev(primary, 'up', '--live');
     expect(failed).toMatchObject({ code: 1 });
     expect(failed.stderr).toContain('The command for ARTIFICIAL_ANALYSIS_API_KEY');
@@ -221,8 +277,11 @@ test('a failing or unknown machine setting is reported without its value and cha
 test('an interrupted workflow continues its own records, and a direct load is refused as a whole while the runner works', async () => {
   const interrupted = await connect(other);
   const post = interrupted.post.bind(interrupted);
-  interrupted.post = (path, schema, body) => (path.endsWith('/submit') ? Promise.reject(new Error('interrupted')) : post(path, schema, body));
-  await expect(seed(interrupted, (await readState(other))!, (state) => writeState(other, state), 'workflow')).rejects.toThrow('interrupted');
+  interrupted.post = (path, schema, body) =>
+    path.endsWith('/submit') ? Promise.reject(new Error('interrupted')) : post(path, schema, body);
+  await expect(
+    seed(interrupted, (await readState(other))!, (state) => writeState(other, state), 'workflow'),
+  ).rejects.toThrow('interrupted');
   const client = await connect(other);
   const [first] = await client.get('/api/dashboard/runs', DashboardRuns);
   expect(first).toMatchObject({ state: 'done', gradings: 0 });
@@ -231,15 +290,25 @@ test('an interrupted workflow continues its own records, and a direct load is re
   const { snapshot } = await client.get(`/api/configured-runs/${first!.id}`, ConfiguredRunView);
   writeControl(devPaths(other).control, { ...calm, onlyRuns: [] });
   const own = await client.post('/api/configured-runs', ConfiguredRunView, {
-    requestId: crypto.randomUUID(), contentId: snapshot.content.contentId, runtimeId: snapshot.runtimeId, selection: { kind: 'all' }, entrants: snapshot.entrants, source: 'live',
+    requestId: crypto.randomUUID(),
+    contentId: snapshot.content.contentId,
+    runtimeId: snapshot.runtimeId,
+    selection: { kind: 'all' },
+    entrants: snapshot.entrants,
+    source: 'live',
   });
-  const ownState = async () => (await client.get('/api/dashboard/runs', DashboardRuns)).find((run) => run.id === own.runId)?.state;
+  const ownState = async () =>
+    (await client.get('/api/dashboard/runs', DashboardRuns)).find((run) => run.id === own.runId)?.state;
   await expect.poll(ownState, { timeout: 20_000 }).toBe('running');
   const refused = await dev(other, 'seed');
   expect(refused.code).toBe(1);
   expect(refused.stderr).toContain('Nothing was loaded');
   expect(await client.get('/api/dashboard/runs', DashboardRuns)).toHaveLength(2);
-  expect((await client.get(`/api/configured-runs/${first!.id}/gradings`, GradingOverview)).filter((entry) => entry.submittedAt)).toEqual([]);
+  expect(
+    (await client.get(`/api/configured-runs/${first!.id}/gradings`, GradingOverview)).filter(
+      (entry) => entry.submittedAt,
+    ),
+  ).toEqual([]);
   writeControl(devPaths(other).control, calm);
   await expect.poll(ownState, { timeout: 40_000 }).toBe('done');
 
@@ -280,12 +349,16 @@ test('--live switches harnesses and catalog together on the same data and never 
   await client.attempt('POST', `/api/configured-runs/${pending.runId}/cancel`, {});
 
   expect(await ok(primary, 'up', '--live')).toContain('can cost money');
-  expect((await client.get('/api/model-catalog', ModelCatalog)).models.map((model) => model.name)).toEqual(['Live stand-in']);
+  expect((await client.get('/api/model-catalog', ModelCatalog)).models.map((model) => model.name)).toEqual([
+    'Live stand-in',
+  ]);
   expect(new Set(catalogKeys)).toEqual(new Set(['machine-key']));
   expect(await readFile(canary, 'utf8')).toContain('codex app-server');
   expect((await variables(await pid(primary, 'runner'))).DATABASE_URL).toBeUndefined();
   expect((await client.get('/api/dashboard/runs', DashboardRuns)).map((run) => run.id)).toContain(finished!.id);
-  expect(await client.get('/api/dashboard/runtimes', DashboardRuntimes)).toMatchObject([{ id: state!.runtimeId, state: 'ready' }]);
+  expect(await client.get('/api/dashboard/runtimes', DashboardRuntimes)).toMatchObject([
+    { id: state!.runtimeId, state: 'ready' },
+  ]);
   expect((await dev(primary, 'seed')).stderr).toContain('simulated services');
 
   expect(await readFile(join(primary, '.env'), 'utf8')).not.toContain('machine-key');
@@ -293,7 +366,9 @@ test('--live switches harnesses and catalog together on the same data and never 
   const calls = await readFile(canary, 'utf8');
   const requests = catalogKeys.length;
   await ok(primary, 'up');
-  expect((await client.get('/api/model-catalog', ModelCatalog)).models.map((model) => model.name)).toContain('Meridian (simulated)');
+  expect((await client.get('/api/model-catalog', ModelCatalog)).models.map((model) => model.name)).toContain(
+    'Meridian (simulated)',
+  );
   expect((await client.get('/api/dashboard/runs', DashboardRuns)).map((run) => run.id)).toContain(finished!.id);
   expect(await readFile(canary, 'utf8')).toBe(calls);
   expect(catalogKeys).toHaveLength(requests);
@@ -315,16 +390,30 @@ test('reset restores one environment and leaves its settings and the other workt
   process.kill(await pid(primary, 'dashboard'), 'SIGKILL');
   await setTimeout(200);
   await ok(primary, 'up');
-  expect((await (await connect(primary)).get('/api/suites', SuiteList))).toHaveLength(suites.length);
+  expect(await (await connect(primary)).get('/api/suites', SuiteList)).toHaveLength(suites.length);
 
   // The environment outlives the session that started it, even when systemd stops that whole session.
   // Hosts without a systemd user session, such as some CI machines, have no such scope to stop.
   const unit = `vibe-dev-test-${process.pid}`;
   const scope = ['--user', '--scope', '--collect', '--quiet'];
-  if (await exec('systemd-run', [...scope, 'true']).then(() => true, () => false)) {
+  if (
+    await exec('systemd-run', [...scope, 'true']).then(
+      () => true,
+      () => false,
+    )
+  ) {
     await ok(primary, 'down');
-    const session = exec('systemd-run', [...scope, `--unit=${unit}`, 'sh', '-c', '"$0" up && exec sleep 60', join(primary, 'scripts/dev.sh')], { env: ambient }).catch(() => {});
-    await expect.poll(() => dev(primary, 'ls').then((result) => /main +simulated /.test(result.stdout)), { timeout: 60_000, interval: 500 }).toBe(true);
+    const session = exec(
+      'systemd-run',
+      [...scope, `--unit=${unit}`, 'sh', '-c', '"$0" up && exec sleep 60', join(primary, 'scripts/dev.sh')],
+      { env: ambient },
+    ).catch(() => {});
+    await expect
+      .poll(() => dev(primary, 'ls').then((result) => /main +simulated /.test(result.stdout)), {
+        timeout: 60_000,
+        interval: 500,
+      })
+      .toBe(true);
     await setTimeout(500);
     await exec('systemctl', ['--user', 'stop', `${unit}.scope`]);
     await session;

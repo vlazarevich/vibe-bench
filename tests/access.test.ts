@@ -237,7 +237,7 @@ test('protected real artifact fixture requires dashboard session and keeps runti
   const data = await (await fetch(url + '/api/runtime-access', { headers: { cookie } })).text();
   expect(data).not.toContain('secret');
   expect(data).not.toContain('credentialId');
-}, 30_000);
+});
 
 test('canonical HTTPS origin controls host, CSRF and secure cookies and bounded guessing throttle', async () => {
   const secure = await createApp({

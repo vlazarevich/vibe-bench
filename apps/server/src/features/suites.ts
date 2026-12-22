@@ -70,7 +70,10 @@ export async function readSuiteContent(
   return content(result.rows[0]);
 }
 export async function suiteHistory(pool: pg.Pool, suiteId: z.infer<typeof SuiteId>) {
-  const result = await pool.query('SELECT DISTINCT ON (revision) * FROM suite_contents WHERE suite_id = $1 ORDER BY revision DESC, ordinal DESC', [suiteId]);
+  const result = await pool.query(
+    'SELECT DISTINCT ON (revision) * FROM suite_contents WHERE suite_id = $1 ORDER BY revision DESC, ordinal DESC',
+    [suiteId],
+  );
   if (!result.rowCount) throw new NotFound();
   return result.rows.map(content);
 }

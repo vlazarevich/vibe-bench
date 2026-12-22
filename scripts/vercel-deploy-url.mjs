@@ -8,11 +8,16 @@ export function vercelDeployUrl(repository = 'vlazarevich/vibe-bench', database 
   const url = new URL('https://vercel.com/new/clone');
   url.searchParams.set('repository-url', `https://github.com/${repository}`);
   url.searchParams.set('env', database === 'neon' ? 'VIBE_APP_PASSWORD' : 'VIBE_APP_PASSWORD,DATABASE_URL');
-  url.searchParams.set('envDescription', 'Set a long random dashboard password. See the deployment guide for database and preview setup.');
+  url.searchParams.set(
+    'envDescription',
+    'Set a long random dashboard password. See the deployment guide for database and preview setup.',
+  );
   url.searchParams.set('envLink', `https://github.com/${repository}/blob/main/docs/vercel.md`);
-  if (database === 'neon') url.searchParams.set('products', JSON.stringify([
-    { type: 'integration', protocol: 'storage', productSlug: 'neon', integrationSlug: 'neon' },
-  ]));
+  if (database === 'neon')
+    url.searchParams.set(
+      'products',
+      JSON.stringify([{ type: 'integration', protocol: 'storage', productSlug: 'neon', integrationSlug: 'neon' }]),
+    );
   return url.href;
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))

@@ -372,7 +372,11 @@ export async function acceptArtifactChunk(
   if (bytes.toString('base64') !== chunk.base64 || bytes.length > ARTIFACT_CHUNK_BYTES)
     throw new Conflict('Artifact chunk is not canonical base64 within the chunk size');
   if (chunk.offset + bytes.length > MAX_ARTIFACT_BYTES) throw new Conflict('Artifact chunk exceeds the artifact limit');
-  const receipt = ArtifactChunkReceipt.parse({ artifactId: chunk.artifactId, offset: chunk.offset, bytes: bytes.length });
+  const receipt = ArtifactChunkReceipt.parse({
+    artifactId: chunk.artifactId,
+    offset: chunk.offset,
+    bytes: bytes.length,
+  });
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -420,12 +424,10 @@ export async function acceptArtifactChunk(
     const total = totals.rows[0];
     if (total.bytes + bytes.length > MAX_ARTIFACT_BYTES || (!total.known && total.artifacts >= 32))
       throw new Conflict('Staged artifacts exceed the attempt limits');
-    await client.query('INSERT INTO artifact_chunks(artifact_id, chunk_offset, attempt_id, bytes) VALUES($1,$2,$3,$4)', [
-      chunk.artifactId,
-      chunk.offset,
-      chunk.attemptId,
-      bytes,
-    ]);
+    await client.query(
+      'INSERT INTO artifact_chunks(artifact_id, chunk_offset, attempt_id, bytes) VALUES($1,$2,$3,$4)',
+      [chunk.artifactId, chunk.offset, chunk.attemptId, bytes],
+    );
     await client.query('COMMIT');
     return receipt;
   } catch (error) {
@@ -448,12 +450,17 @@ async function assembleArtifacts(client: pg.PoolClient, attemptId: string, liste
     // Staged slices the outcome does not list are discarded with the rest of the staging rows.
     if (!listed.some((artifact) => artifact.id === row.artifact_id)) continue;
     const list = chunks.get(row.artifact_id) ?? [];
-    if (row.chunk_offset !== list.length * ARTIFACT_CHUNK_BYTES || list.some((part) => part.length !== ARTIFACT_CHUNK_BYTES))
+    if (
+      row.chunk_offset !== list.length * ARTIFACT_CHUNK_BYTES ||
+      list.some((part) => part.length !== ARTIFACT_CHUNK_BYTES)
+    )
       throw new Conflict('Artifact chunks are not contiguous');
     list.push(row.bytes);
     chunks.set(row.artifact_id, list);
   }
-  return listed.map((artifact): StagedArtifact => ({ ...artifact, data: Buffer.concat(chunks.get(artifact.id) ?? []) }));
+  return listed.map(
+    (artifact): StagedArtifact => ({ ...artifact, data: Buffer.concat(chunks.get(artifact.id) ?? []) }),
+  );
 }
 
 export async function acceptAttemptReport(pool: pg.Pool, report: AttemptReport, authorization?: string) {

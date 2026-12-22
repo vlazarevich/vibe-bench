@@ -9,7 +9,9 @@ test('concurrent immutable writes converge and conflicting writes preserve the o
   const path = join(directory, 'receipt.json');
   const receipt = { accepted: true, reportId: 'same-report' };
   await Promise.all(Array.from({ length: 16 }, () => durableWrite(path, receipt, 'create')));
-  await expect(durableWrite(path, { accepted: true, reportId: 'different-report' }, 'create')).rejects.toThrow('conflicts');
+  await expect(durableWrite(path, { accepted: true, reportId: 'different-report' }, 'create')).rejects.toThrow(
+    'conflicts',
+  );
   expect(JSON.parse(await readFile(path, 'utf8'))).toEqual(receipt);
   expect(await readdir(directory)).toEqual(['receipt.json']);
 });

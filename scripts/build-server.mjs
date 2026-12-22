@@ -27,7 +27,9 @@ export async function buildServer({ output = join(root, 'dist/server') } = {}) {
     define: { __VIBE_BUNDLED__: 'true' },
     // Native PostgreSQL binaries stay installed packages; the CJS shim lets bundled dependencies call require.
     external: ['embedded-postgres', '@embedded-postgres/*', 'pg-native'],
-    banner: { js: "import { createRequire as __vibeCreateRequire } from 'node:module'; const require = __vibeCreateRequire(import.meta.url);" },
+    banner: {
+      js: "import { createRequire as __vibeCreateRequire } from 'node:module'; const require = __vibeCreateRequire(import.meta.url);",
+    },
     logLevel: 'warning',
   });
   await cp(join(root, 'db/migrations'), join(output, 'migrations'), { recursive: true });

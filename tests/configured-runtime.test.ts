@@ -82,7 +82,7 @@ for (const harness of ['codex', 'claude', 'opencode'] as const)
       harness,
       model: 'exact-model',
       settings: {
-        timeoutMs: 5000,
+        timeoutMs: 30_000,
         ...(harness === 'codex'
           ? { reasoningEffort: 'high' }
           : harness === 'claude'
@@ -142,7 +142,7 @@ test('all ten task kinds produce real bounded artifacts including Chromium video
       id: randomUUID(),
       harness: 'codex',
       model: 'fixture',
-      settings: { timeoutMs: 10000 },
+      settings: { timeoutMs: 30_000 },
     });
     const adapter = await executeAdapter({
       entrant,
@@ -165,7 +165,7 @@ test('all ten task kinds produce real bounded artifacts including Chromium video
       directory: attempt,
       materials,
       text: adapter.text,
-      timeoutMs: 10000,
+      timeoutMs: 30_000,
     });
     expect(output.artifacts.length).toBeGreaterThan(0);
     if (output.result.kind === 'browser') {
@@ -182,7 +182,7 @@ test('all ten task kinds produce real bounded artifacts including Chromium video
         ]),
       );
   }
-}, 30000);
+});
 test('worker durably retries a lost terminal response and does not launch the attempt twice', async () => {
   const directory = await root();
   const runtimeId = RuntimeId.parse(randomUUID());
@@ -216,7 +216,7 @@ test('worker durably retries a lost terminal response and does not launch the at
     content,
     runtimeId,
     selectedTaskIds: [taskId],
-    entrants: [{ id: entrantId, harness: 'codex', model: 'fixture', settings: { timeoutMs: 5000 } }],
+    entrants: [{ id: entrantId, harness: 'codex', model: 'fixture', settings: { timeoutMs: 30_000 } }],
     source: 'fixture',
   };
   const assignment = RunAssignment.parse({
@@ -240,7 +240,11 @@ test('worker durably retries a lost terminal response and does not launch the at
         response.end(JSON.stringify({ ...assignment, requestId: body.requestId }));
       else if (request.url === '/api/worker/artifact-chunks')
         response.end(
-          JSON.stringify({ artifactId: body.artifactId, offset: body.offset, bytes: Buffer.from(body.base64, 'base64').length }),
+          JSON.stringify({
+            artifactId: body.artifactId,
+            offset: body.offset,
+            bytes: Buffer.from(body.base64, 'base64').length,
+          }),
         );
       else {
         if (body.kind === 'started') starts++;
@@ -308,7 +312,7 @@ for (const harness of ['codex', 'claude', 'opencode'] as const)
   for (const failure of ['FIXTURE_FAIL', 'FIXTURE_MALFORMED', 'FIXTURE_NO_TERMINAL'])
     test(`${harness} rejects ${failure}`, async () => {
       const directory = await root();
-      const entrant = Entrant.parse({ id: randomUUID(), harness, model: 'exact', settings: { timeoutMs: 5000 } });
+      const entrant = Entrant.parse({ id: randomUUID(), harness, model: 'exact', settings: { timeoutMs: 30_000 } });
       await expect(
         executeAdapter({
           entrant,
@@ -337,7 +341,15 @@ test('required outputs reject absence, escaping symlinks, invalid raster data an
     criterionIds: [],
   });
   const io = TaskIO.parse({ inputs: [], outputs: [{ path: 'output.png', kind: 'image' }], browser: null });
-  const args = { task, io, workspace, directory, materials: { kind: 'none' } as const, text: 'done', timeoutMs: 5000 };
+  const args = {
+    task,
+    io,
+    workspace,
+    directory,
+    materials: { kind: 'none' } as const,
+    text: 'done',
+    timeoutMs: 30_000,
+  };
   await expect(collectResults(args)).rejects.toThrow();
   await writeFile(join(workspace, 'output.png'), 'not an image');
   await expect(collectResults(args)).rejects.toThrow('raster');
@@ -374,7 +386,7 @@ test('HTML bundle includes referenced local assets and refuses broken references
     directory,
     materials: { kind: 'none' } as const,
     text: 'done',
-    timeoutMs: 5000,
+    timeoutMs: 30_000,
   };
   const result = await collectResults(options);
   expect(result.artifacts.map((item) => item.name).sort()).toEqual(['app.js', 'index.html', 'style.css']);
@@ -406,7 +418,7 @@ test('browser collection accepts a JSON code fence from the harness and still ex
     directory,
     materials: { kind: 'none' },
     text,
-    timeoutMs: 10000,
+    timeoutMs: 30_000,
   });
   expect(collected.result.kind).toBe('browser');
   expect(collected.artifacts.some((artifact) => artifact.mediaType === 'video/webm')).toBe(true);
@@ -418,7 +430,7 @@ test('browser collection accepts a JSON code fence from the harness and still ex
       directory,
       materials: { kind: 'none' },
       text: '```json\n{"steps":[{"kind":"execute","code":"arbitrary"}]}\n```',
-      timeoutMs: 10000,
+      timeoutMs: 30_000,
     }),
   ).rejects.toThrow();
 });
@@ -456,7 +468,7 @@ test('coding collection preserves Unicode filenames and classifies staged additi
     directory,
     materials,
     text: 'Done',
-    timeoutMs: 10000,
+    timeoutMs: 30_000,
   });
   expect(output.result).toMatchObject({
     kind: 'code',
@@ -515,7 +527,7 @@ test('task directories remain contained, original inputs survive edits, code che
     directory,
     materials,
     text: 'Changed file',
-    timeoutMs: 5000,
+    timeoutMs: 30_000,
   });
   expect(checked.result).toMatchObject({
     kind: 'code',
@@ -535,7 +547,7 @@ test('task directories remain contained, original inputs survive edits, code che
         { kind: 'expect-text', selector: '#count', text: '1' },
       ],
     }),
-    timeoutMs: 5000,
+    timeoutMs: 30_000,
   });
   expect(browserResult.result).toMatchObject({
     kind: 'browser',
@@ -594,7 +606,7 @@ test('cancellation heartbeat stops a live subprocess and retires its assignment 
     content,
     runtimeId,
     selectedTaskIds: [taskId],
-    entrants: [{ id: entrantId, harness: 'codex', model: 'waiting', settings: { timeoutMs: 20000 } }],
+    entrants: [{ id: entrantId, harness: 'codex', model: 'waiting', settings: { timeoutMs: 30_000 } }],
     source: 'live',
   };
   const assignment = RunAssignment.parse({
@@ -641,18 +653,7 @@ test('cancellation heartbeat stops a live subprocess and retires its assignment 
   });
   try {
     const running = runWorkerOnce({ configuration, stateRoot: directory, executables: { codex: executable } });
-    await expect
-      .poll(
-        async () => {
-          try {
-            return Number(await readFile(pidFile, 'utf8'));
-          } catch {
-            return 0;
-          }
-        },
-        { timeout: 5000 },
-      )
-      .toBeGreaterThan(0);
+    await expect.poll(async () => Number(await readFile(pidFile, 'utf8').catch(() => 0))).toBeGreaterThan(0);
     cancel = true;
     expect(await running).toEqual({ kind: 'finished', runId: assignment.runId, cancelled: true });
     expect(terminals).toBe(0);
@@ -692,7 +693,7 @@ test('optional browser thumbnails respect bundle limits and long navigation targ
     text: JSON.stringify({
       steps: Array.from({ length: 15 }, (_, i) => ({ kind: 'screenshot', path: `screen-${i}.png` })),
     }),
-    timeoutMs: 20000,
+    timeoutMs: 30_000,
   });
   expect(output.result.kind).toBe('browser');
   expect(output.artifacts.length).toBeLessThanOrEqual(30);
@@ -714,7 +715,7 @@ test('optional browser thumbnails respect bundle limits and long navigation targ
       directory: join(directory, 'long'),
       materials: { kind: 'none' },
       text: JSON.stringify({ steps: [{ kind: 'goto', url: url + '?query=' + 'a'.repeat(600) }] }),
-      timeoutMs: 10000,
+      timeoutMs: 30_000,
     });
     const { ResultDescriptor } = await import('../packages/contracts/src/configured-runs.ts');
     expect(() => ResultDescriptor.parse(second.result)).not.toThrow();

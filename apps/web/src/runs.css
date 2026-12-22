@@ -63,8 +63,16 @@
   }
 }
 
-.entrant-row .vb-field { gap: 0; }
-.new-run-scroll fieldset > .stack { gap: 8px; }
+.entrant-row .vb-field {
+  gap: 0;
+}
+.new-run-scroll fieldset > .stack {
+  gap: 8px;
+}
 
-.vb-rt a.run-link:not(.vb-btn) { color: var(--text-primary); }
-.vb-rt a.run-link:not(.vb-btn):hover { color: var(--text-accent); }
+.vb-rt a.run-link:not(.vb-btn) {
+  color: var(--text-primary);
+}
+.vb-rt a.run-link:not(.vb-btn):hover {
+  color: var(--text-accent);
+}

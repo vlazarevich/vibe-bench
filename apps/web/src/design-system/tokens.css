@@ -1,6 +1,6 @@
 /* VibeBench — generated from tokens.json */
 :root,
-[data-theme='light'] {
+[data-theme="light"] {
   --navy-50: #f4f6fa; /* Scale. Light canvas; dark primary text. */
   --navy-100: #e7ecf4; /* Scale. Light hover, sunken wells, subtle dividers. */
   --navy-200: #cfd8e7; /* Scale. Light default borders. */
@@ -63,7 +63,7 @@
   --shadow-brand:
     0 10px 15px -3px rgba(224, 30, 101, 0.2), 0 4px 6px -4px rgba(224, 30, 101, 0.2); /* Hovered primary button and the active glow card (pink-600 at 20%). */
 }
-[data-theme='dark'] {
+[data-theme="dark"] {
   --bg-canvas: var(--navy-950);
   --bg-surface: var(--navy-900);
   --bg-raised: var(--navy-800);
@@ -110,16 +110,17 @@
   --container-max: 1280px; /* Max content width (7xl); the fixed container lines sit on its edges. */
   --font-display: Inter, system-ui, sans-serif;
   --font-body: Manrope, system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
-  --text-display-lg: 500 64px/1.04 var(--font-display); /* Marketing and empty-state hero only; not inside the app. */
-  --text-title-lg: 500 24px/32px var(--font-display); /* Page title: the open suite, run or report. */
-  --text-heading-md: 600 18px/24px var(--font-display); /* Panel and section headings. */
-  --text-heading-sm: 600 15px/20px var(--font-display); /* Card titles, dialog titles, selected item name. */
-  --text-body-md: 400 16px/1.6 var(--font-body); /* Longer descriptions and task prompts. */
-  --text-body-sm: 400 14px/20px var(--font-body); /* Default UI text: tree nodes, table cells, form fields. */
-  --text-ui-label: 600 13px/16px var(--font-body); /* Buttons, tabs, field labels, nav. */
-  --text-label-md: 400 12px/1.2 var(--font-body); /* IDs, scores, counts, badges, pills, column eyebrows. Uppercase, tabular figures. */
-  --text-code-sm: 400 12px/18px var(--font-mono); /* Entrant output, prompts and logs in code/output viewers only. */
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --text-display-lg: 500 64px / 1.04 var(--font-display); /* Marketing and empty-state hero only; not inside the app. */
+  --text-title-lg: 500 24px / 32px var(--font-display); /* Page title: the open suite, run or report. */
+  --text-heading-md: 600 18px / 24px var(--font-display); /* Panel and section headings. */
+  --text-heading-sm: 600 15px / 20px var(--font-display); /* Card titles, dialog titles, selected item name. */
+  --text-body-md: 400 16px / 1.6 var(--font-body); /* Longer descriptions and task prompts. */
+  --text-body-sm: 400 14px / 20px var(--font-body); /* Default UI text: tree nodes, table cells, form fields. */
+  --text-ui-label: 600 13px / 16px var(--font-body); /* Buttons, tabs, field labels, nav. */
+  --text-label-md:
+    400 12px / 1.2 var(--font-body); /* IDs, scores, counts, badges, pills, column eyebrows. Uppercase, tabular figures. */
+  --text-code-sm: 400 12px / 18px var(--font-mono); /* Entrant output, prompts and logs in code/output viewers only. */
 }
 .display-lg {
   font-family: var(--font-display);

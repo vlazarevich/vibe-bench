@@ -11,7 +11,8 @@ export async function withDatabase<T>(root: string, action: (pool: pg.Pool) => P
   const directory = join(devPaths(root).dashboard, 'postgres');
   const lines = (await readOptional(join(directory, 'postmaster.pid')))?.split('\n');
   const port = Number(lines?.[3]);
-  if (!port || lines?.[1] !== directory) throw new DevError('The environment is not running. Start it with scripts/dev.sh up.');
+  if (!port || lines?.[1] !== directory)
+    throw new DevError('The environment is not running. Start it with scripts/dev.sh up.');
   const pool = new pg.Pool({ connectionString: localDatabaseUrl(port), max: 2 });
   try {
     return await action(pool);

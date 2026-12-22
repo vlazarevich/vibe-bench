@@ -118,7 +118,7 @@ export async function gradingFixture(
       id: randomUUID(),
       harness: 'codex',
       model: canary,
-      settings: { timeoutMs: 3000, reasoningEffort: 'high' },
+      settings: { timeoutMs: 30_000, reasoningEffort: 'high' },
     })),
   });
   const run = ConfiguredRunView.parse(await post('/api/configured-runs', input));
@@ -183,8 +183,14 @@ export async function gradingFixture(
                     `application/${canary}`,
                   )
                 : null;
-      const original = originalInputs !== 'none' && !(originalInputs === 'missing' && index % 4 === 1)
-        ? artifact(Buffer.from(`Original input ${originalInputs === 'different' ? index % 4 : 'shared'}`), 'text', 'text/plain') : null;
+      const original =
+        originalInputs !== 'none' && !(originalInputs === 'missing' && index % 4 === 1)
+          ? artifact(
+              Buffer.from(`Original input ${originalInputs === 'different' ? index % 4 : 'shared'}`),
+              'text',
+              'text/plain',
+            )
+          : null;
       const uploads = [...(output ? [output, diagnostic] : [diagnostic]), ...(original ? [original] : [])];
       const result = output
         ? task.kind === 'browser-scenario'

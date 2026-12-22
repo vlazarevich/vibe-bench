@@ -147,7 +147,7 @@ for (const inputs of ['matching', 'different', 'missing'] as const) {
       await expect(shared).toHaveCount(0);
       await page.getByRole('radio', { name: 'One at a time', exact: true }).click();
       await expect(page.getByRole('region', { name: 'Result preview', exact: true })).toBeVisible();
-      if (await page.locator('.original-inputs').count() === 0) await completedCard(page, 'First task', 1);
+      if ((await page.locator('.original-inputs').count()) === 0) await completedCard(page, 'First task', 1);
       await page.locator('.original-inputs').first().getByText('Original input', { exact: true }).click();
       await expect(page.locator('.original-inputs').first()).toContainText('Original input ');
     }

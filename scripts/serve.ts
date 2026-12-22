@@ -31,7 +31,10 @@ const startup = (async () => {
     if (stopping) return;
   } else url = config.database.url;
   const pool = await connectDatabase(url);
-  stop = async () => { await pool.end(); await stopDatabase(); };
+  stop = async () => {
+    await pool.end();
+    await stopDatabase();
+  };
   if (stopping) return;
   let ready = false;
   const app = await createApp({
@@ -43,20 +46,41 @@ const startup = (async () => {
     ...(config.trustedProxy === undefined ? {} : { trustedProxy: config.trustedProxy }),
   });
   const worker = config.worker ? createWorkerApp({ pool }) : undefined;
-  stop = async () => { await worker?.close(); await app.close(); await pool.end(); await stopDatabase(); };
+  stop = async () => {
+    await worker?.close();
+    await app.close();
+    await pool.end();
+    await stopDatabase();
+  };
   if (worker && config.worker) await worker.listen(config.worker);
   if (stopping) return;
   const address = await app.listen({ host: config.host, port: config.port });
   ready = true;
-  const state = config.database.kind === 'embedded' ? `State: ${config.database.root}` : 'Database: external PostgreSQL';
+  const state =
+    config.database.kind === 'embedded' ? `State: ${config.database.root}` : 'Database: external PostgreSQL';
   process.stdout.write(`Vibe bench ready at ${address}\n${state}\n`);
 })();
 let stopped: Promise<void> | undefined;
-const stopOnce = () => stopped ??= stop().finally(releaseLock);
+const stopOnce = () => (stopped ??= stop().finally(releaseLock));
 const shutdown = () => {
   if (stopping) return;
   stopping = true;
-  void startup.catch(() => {}).then(stopOnce).then(() => process.exit(0), (error: unknown) => { process.stderr.write(String(error)); process.exit(1); });
+  void startup
+    .catch(() => {})
+    .then(stopOnce)
+    .then(
+      () => process.exit(0),
+      (error: unknown) => {
+        process.stderr.write(String(error));
+        process.exit(1);
+      },
+    );
 };
-process.once('SIGINT', shutdown); process.once('SIGTERM', shutdown);
-try { await startup; } catch (error) { await stopOnce(); throw error; }
+process.once('SIGINT', shutdown);
+process.once('SIGTERM', shutdown);
+try {
+  await startup;
+} catch (error) {
+  await stopOnce();
+  throw error;
+}

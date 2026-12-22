@@ -7,13 +7,28 @@ import { setTimeout } from 'node:timers/promises';
 import type pg from 'pg';
 import { z } from 'zod';
 import { contentDigest } from '../../packages/contracts/src/canonical.ts';
-import { BlindGradingSession, GradingLifecycle, Judgment, type SaveJudgment } from '../../packages/contracts/src/blind-grading.ts';
+import {
+  BlindGradingSession,
+  GradingLifecycle,
+  Judgment,
+  type SaveJudgment,
+} from '../../packages/contracts/src/blind-grading.ts';
 import { ConfiguredRunView, type CreateConfiguredRun } from '../../packages/contracts/src/configured-runs.ts';
 import { DashboardRuns } from '../../packages/contracts/src/dashboard.ts';
 import { Definition, RatingControl, SuiteView } from '../../packages/contracts/src/suites.ts';
 import type { DashboardClient } from './client.ts';
 import { atomically, redate, withDatabase } from './database.ts';
-import { DATASET_VERSION, judge, RANDOM_SEED, runs, suites, type GradingStory, type Moment, type RunStory, type SuiteStory } from './dataset.ts';
+import {
+  DATASET_VERSION,
+  judge,
+  RANDOM_SEED,
+  runs,
+  suites,
+  type GradingStory,
+  type Moment,
+  type RunStory,
+  type SuiteStory,
+} from './dataset.ts';
 import { directWorkflows, prepareResults } from './direct.ts';
 import { DevError, type State } from './environment.ts';
 import { chance, simulatedModels } from './simulator.ts';
@@ -21,7 +36,10 @@ import { chance, simulatedModels } from './simulator.ts';
 /** What a person or runner does to the application. */
 export type Workflows = {
   createSuite(definition: Definition): Promise<SuiteView>;
-  saveSuite(suiteId: string, change: { expectedContentId: string; change: 'minor' | 'revision'; definition: Definition }): Promise<SuiteView>;
+  saveSuite(
+    suiteId: string,
+    change: { expectedContentId: string; change: 'minor' | 'revision'; definition: Definition },
+  ): Promise<SuiteView>;
   createRun(input: z.input<typeof CreateConfiguredRun>): Promise<string>;
   cancelRun(runId: string): Promise<void>;
   /** Returns once the run has no unfinished attempts, or was stopped. */
@@ -33,7 +51,8 @@ export type Workflows = {
 
 /** The application's own HTTP API, with the environment's runner executing what it is assigned. */
 export function realWorkflows(client: DashboardClient): Workflows {
-  const run = async (id: string) => (await client.get('/api/dashboard/runs', DashboardRuns)).find((item) => item.id === id);
+  const run = async (id: string) =>
+    (await client.get('/api/dashboard/runs', DashboardRuns)).find((item) => item.id === id);
   return {
     createSuite: (definition) => client.post('/api/suites', SuiteView, { definition }),
     saveSuite: (suiteId, change) => client.post(`/api/suites/${suiteId}`, SuiteView, change),
@@ -48,7 +67,9 @@ export function realWorkflows(client: DashboardClient): Workflows {
         const seen = `${current.state} ${current.tasks.ran}`;
         if (seen !== progress) [progress, deadline] = [seen, Date.now() + 180_000];
         if (Date.now() > deadline)
-          throw new DevError(`Run #${current.number} made no progress for three minutes. Check scripts/dev.sh logs runner, then retry.`);
+          throw new DevError(
+            `Run #${current.number} made no progress for three minutes. Check scripts/dev.sh logs runner, then retry.`,
+          );
         await setTimeout(250);
       }
     },
@@ -62,16 +83,29 @@ export type Preparation = 'direct' | 'workflow';
 type Context = { pool: pg.Pool; work: Workflows; date: (moment: Moment, seconds?: number) => Date; runtimeId: string };
 
 /** Adds whichever sample records are missing. Existing records are never changed. */
-export async function seed(client: DashboardClient, state: State, save: (state: State) => Promise<void>, how: Preparation, report: (text: string) => void = () => {}) {
+export async function seed(
+  client: DashboardClient,
+  state: State,
+  save: (state: State) => Promise<void>,
+  how: Preparation,
+  report: (text: string) => void = () => {},
+) {
   const { root } = client.environment;
   // Saved first, so an interrupted load continues with the same dates and grader.
-  state.dataset ??= { version: DATASET_VERSION, randomSeed: RANDOM_SEED, preparation: how, anchor: new Date().toISOString().slice(0, 10) };
+  state.dataset ??= {
+    version: DATASET_VERSION,
+    randomSeed: RANDOM_SEED,
+    preparation: how,
+    anchor: new Date().toISOString().slice(0, 10),
+  };
   state.reviewer ??= randomBytes(32).toString('hex');
   await save(state);
   const { runtimeId, reviewer, dataset } = state;
   if (!runtimeId) throw new DevError('The environment has no paired runner. Run scripts/dev.sh up.');
   if (dataset.version !== DATASET_VERSION)
-    throw new DevError(`This environment holds version ${dataset.version} of the sample data, and this checkout has version ${DATASET_VERSION}. Use scripts/dev.sh reset to replace it.`);
+    throw new DevError(
+      `This environment holds version ${dataset.version} of the sample data, and this checkout has version ${DATASET_VERSION}. Use scripts/dev.sh reset to replace it.`,
+    );
   const anchor = Date.parse(`${dataset.anchor}T00:00:00Z`);
   const date = ({ day, time }: Moment, seconds = 0) => {
     const [hours = 0, minutes = 0, rest = 0] = time.split(':').map(Number);
@@ -84,7 +118,9 @@ export async function seed(client: DashboardClient, state: State, save: (state: 
     }
     // Results are computed before the transaction, which keeps the runner waiting for its next claim.
     const results = await prepareResults(root);
-    return atomically(pool, (inner) => load({ pool: inner, work: directWorkflows(inner, runtimeId, reviewer, results), date, runtimeId }, () => {}));
+    return atomically(pool, (inner) =>
+      load({ pool: inner, work: directWorkflows(inner, runtimeId, reviewer, results), date, runtimeId }, () => {}),
+    );
   });
 }
 
@@ -110,7 +146,10 @@ async function loadSuite({ pool, work, date }: Context, story: SuiteStory) {
   const stored = suiteId
     ? z
         .array(z.object({ id: z.string(), digest: z.string() }))
-        .parse((await pool.query('SELECT id, digest FROM suite_contents WHERE suite_id=$1 ORDER BY ordinal', [suiteId])).rows)
+        .parse(
+          (await pool.query('SELECT id, digest FROM suite_contents WHERE suite_id=$1 ORDER BY ordinal', [suiteId]))
+            .rows,
+        )
     : [];
   const ids: (string | undefined)[] = [];
   let head: SuiteView | undefined;
@@ -128,7 +167,11 @@ async function loadSuite({ pool, work, date }: Context, story: SuiteStory) {
       continue;
     }
     head = current
-      ? await work.saveSuite(suiteId ?? head!.content.suiteId, { expectedContentId: current, change: version.change, definition })
+      ? await work.saveSuite(suiteId ?? head!.content.suiteId, {
+          expectedContentId: current,
+          change: version.change,
+          definition,
+        })
       : await work.createSuite(definition);
     current = head.content.contentId;
     // Runs copy this date, so it has to be right before the first one.
@@ -139,9 +182,15 @@ async function loadSuite({ pool, work, date }: Context, story: SuiteStory) {
 }
 
 const find = async (pool: pg.Pool, story: RunStory) =>
-  (await pool.query('SELECT id, review_id FROM configured_runs WHERE request_id=$1', [story.requestId])).rows[0] as { id: string; review_id: string } | undefined;
+  (await pool.query('SELECT id, review_id FROM configured_runs WHERE request_id=$1', [story.requestId])).rows[0] as
+    | { id: string; review_id: string }
+    | undefined;
 
-async function createRun({ pool, work, date, runtimeId }: Context, story: RunStory, contents: Map<string, (string | undefined)[]>) {
+async function createRun(
+  { pool, work, date, runtimeId }: Context,
+  story: RunStory,
+  contents: Map<string, (string | undefined)[]>,
+) {
   const contentId = contents.get(story.suite)?.[story.version];
   if (!contentId || (await find(pool, story))) return;
   const id = await work.createRun({
@@ -156,7 +205,12 @@ async function createRun({ pool, work, date, runtimeId }: Context, story: RunSto
   await redate(pool, [['UPDATE configured_runs SET created_at=$2 WHERE id=$1', [id, date(story.at)]]]);
 }
 
-async function loadRun(context: Context, story: RunStory, contents: Map<string, (string | undefined)[]>, queuedBehind: RunStory | undefined) {
+async function loadRun(
+  context: Context,
+  story: RunStory,
+  contents: Map<string, (string | undefined)[]>,
+  queuedBehind: RunStory | undefined,
+) {
   const { pool, work, date } = context;
   await createRun(context, story, contents);
   if (queuedBehind && !(await find(pool, queuedBehind))) {
@@ -185,7 +239,15 @@ async function loadRun(context: Context, story: RunStory, contents: Map<string, 
 /** Attempts ran now, in seconds. The history shows how long such models would have taken. */
 async function redateAttempts({ pool, date }: Context, story: RunStory, runId: string) {
   const attempts = z
-    .array(z.object({ id: z.string(), task_id: z.string(), entrant_id: z.string(), started: z.boolean(), received_at: z.date() }))
+    .array(
+      z.object({
+        id: z.string(),
+        task_id: z.string(),
+        entrant_id: z.string(),
+        started: z.boolean(),
+        received_at: z.date(),
+      }),
+    )
     .parse(
       (
         await pool.query(
@@ -202,10 +264,18 @@ async function redateAttempts({ pool, date }: Context, story: RunStory, runId: s
   for (const attempt of attempts) {
     const model = story.entrants.find((entrant) => entrant.id === attempt.entrant_id)?.model;
     const typical = simulatedModels.find((item) => item.id === model)?.seconds ?? 20;
-    const seconds = attempt.started ? Math.round(typical * (0.6 + chance(RANDOM_SEED, story.requestId, attempt.task_id, attempt.entrant_id) * 0.9)) : 1;
-    statements.push(['UPDATE attempt_starts SET started_at=$2 WHERE attempt_id=$1', [attempt.id, date(story.at, elapsed)]]);
+    const seconds = attempt.started
+      ? Math.round(typical * (0.6 + chance(RANDOM_SEED, story.requestId, attempt.task_id, attempt.entrant_id) * 0.9))
+      : 1;
+    statements.push([
+      'UPDATE attempt_starts SET started_at=$2 WHERE attempt_id=$1',
+      [attempt.id, date(story.at, elapsed)],
+    ]);
     elapsed += seconds;
-    statements.push(['UPDATE attempt_outcomes SET received_at=$2 WHERE attempt_id=$1', [attempt.id, date(story.at, elapsed)]]);
+    statements.push([
+      'UPDATE attempt_outcomes SET received_at=$2 WHERE attempt_id=$1',
+      [attempt.id, date(story.at, elapsed)],
+    ]);
     elapsed += 2;
   }
   await redate(pool, statements);

@@ -38,7 +38,11 @@ export async function running(root: string, service: Service): Promise<ProcessRe
 
 export async function logTail(root: string, service: Service, lines = 20) {
   const text = (await readOptional(logPath(root, service))) ?? '';
-  return text.split('\n').filter((line) => line && line !== IDLE).slice(-lines).join('\n');
+  return text
+    .split('\n')
+    .filter((line) => line && line !== IDLE)
+    .slice(-lines)
+    .join('\n');
 }
 /** The runner reports every empty poll; those lines hide everything else. */
 export const IDLE = '{"kind":"idle"}';
@@ -49,17 +53,29 @@ export const IDLE = '{"kind":"idle"}';
  * so the PID stays the same. Without a systemd user manager, the detached process is enough.
  */
 async function outlivingCaller(service: Service, command: string[], env: NodeJS.ProcessEnv) {
-  const scope = ['systemd-run', '--user', '--scope', '--collect', '--quiet', `--description=Vibe bench development ${service}`, '--'];
+  const scope = [
+    'systemd-run',
+    '--user',
+    '--scope',
+    '--collect',
+    '--quiet',
+    `--description=Vibe bench development ${service}`,
+    '--',
+  ];
   const runtime = process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid?.()}`;
   if (!(await stat(join(runtime, 'systemd/private')).catch(() => undefined))) return { command, env };
   try {
     await promisify(execFile)(scope[0]!, [...scope.slice(1), 'true'], { timeout: 10_000 });
   } catch {
-    process.stderr.write(`Warning: systemd could not give the ${service} its own scope. It may stop when this terminal or agent session ends.\n`);
+    process.stderr.write(
+      `Warning: systemd could not give the ${service} its own scope. It may stop when this terminal or agent session ends.\n`,
+    );
     return { command, env };
   }
   // systemd-run needs the session bus; the service only keeps variables it was given.
-  const bus = ['XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS'].filter((name) => env[name] === undefined && process.env[name] !== undefined);
+  const bus = ['XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS'].filter(
+    (name) => env[name] === undefined && process.env[name] !== undefined,
+  );
   return {
     command: [...scope, 'env', ...bus.flatMap((name) => ['-u', name]), ...command],
     env: { ...env, ...Object.fromEntries(bus.map((name) => [name, process.env[name]])) },
@@ -101,10 +117,13 @@ export async function startService(
 export async function waitUntilReady(root: string, service: Service, check: () => Promise<boolean>, timeoutMs: number) {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    if (!(await running(root, service))) throw new DevError(`The ${service} stopped while starting.\n${await logTail(root, service)}`);
+    if (!(await running(root, service)))
+      throw new DevError(`The ${service} stopped while starting.\n${await logTail(root, service)}`);
     if (await check()) return;
     if (Date.now() > deadline)
-      throw new DevError(`The ${service} was not ready after ${timeoutMs / 1000} seconds.\n${await logTail(root, service)}`);
+      throw new DevError(
+        `The ${service} was not ready after ${timeoutMs / 1000} seconds.\n${await logTail(root, service)}`,
+      );
     await setTimeout(150);
   }
 }
@@ -158,7 +177,8 @@ async function databaseStopped(root: string) {
     // A stale file can name an unrelated process, so check what the process is working in.
     const command = (await readOptional(`/proc/${pid}/cmdline`).catch(() => '')) ?? '';
     if (!command.includes(devPaths(root).dashboard)) return;
-    if (Date.now() > deadline) throw new DevError('PostgreSQL is still running for this environment. Data was not changed.');
+    if (Date.now() > deadline)
+      throw new DevError('PostgreSQL is still running for this environment. Data was not changed.');
     await setTimeout(100);
   }
 }

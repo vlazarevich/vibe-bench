@@ -14,8 +14,19 @@ await mkdir(dirname(join(workspace, samplePage)), { recursive: true });
 await writeFile(join(workspace, samplePage), repositoryFiles[samplePage]!);
 const browser = { kind: 'local' as const, entry: samplePage, instructions: '' };
 const plan = BrowserPlan.parse({ steps: browserSteps(browser) });
-const { video, trace, steps } = await runBrowserScenario({ workspace, directory: join(directory, 'browser'), browser, plan, timeoutMs: 30_000 });
-const files = { 'recording.webm': video, 'trace.zip': trace, 'page.png': join(directory, 'browser/page.png'), ...Object.fromEntries(steps.map((step, index) => [`replay-${index}.jpg`, step.path])) };
+const { video, trace, steps } = await runBrowserScenario({
+  workspace,
+  directory: join(directory, 'browser'),
+  browser,
+  plan,
+  timeoutMs: 30_000,
+});
+const files = {
+  'recording.webm': video,
+  'trace.zip': trace,
+  'page.png': join(directory, 'browser/page.png'),
+  ...Object.fromEntries(steps.map((step, index) => [`replay-${index}.jpg`, step.path])),
+};
 for (const [name, path] of Object.entries(files)) await copyFile(path, join(import.meta.dirname, name));
 execFileSync('zip', ['-dq', join(import.meta.dirname, 'trace.zip'), 'trace.stacks']);
 await rm(directory, { recursive: true });

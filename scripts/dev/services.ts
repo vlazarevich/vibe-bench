@@ -39,7 +39,12 @@ function baseEnvironment(root: string): NodeJS.ProcessEnv {
   };
 }
 
-function dashboardEnvironment(environment: Environment, mode: Mode, ports: { workerPort: number; linkPort: number }, live: Record<string, string>) {
+function dashboardEnvironment(
+  environment: Environment,
+  mode: Mode,
+  ports: { workerPort: number; linkPort: number },
+  live: Record<string, string>,
+) {
   const env: NodeJS.ProcessEnv = {
     ...baseEnvironment(environment.root),
     VIBE_DEV_MODE: mode,
@@ -63,11 +68,14 @@ function dashboardEnvironment(environment: Environment, mode: Mode, ports: { wor
 
 function runnerEnvironment(root: string, mode: Mode): NodeJS.ProcessEnv {
   const browsers =
-    process.env.PLAYWRIGHT_BROWSERS_PATH ?? join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'ms-playwright');
+    process.env.PLAYWRIGHT_BROWSERS_PATH ??
+    join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'ms-playwright');
   if (mode === 'live')
     return {
       ...Object.fromEntries(
-        Object.entries(process.env).filter(([name]) => !/^(?:VIBE_|PG|POSTGRES_|DATABASE_URL|ARTIFICIAL_ANALYSIS_)/.test(name)),
+        Object.entries(process.env).filter(
+          ([name]) => !/^(?:VIBE_|PG|POSTGRES_|DATABASE_URL|ARTIFICIAL_ANALYSIS_)/.test(name),
+        ),
       ),
       PATH: `${devPaths(root).bin}${delimiter}${process.env.PATH ?? ''}`,
       PLAYWRIGHT_BROWSERS_PATH: browsers,
@@ -83,7 +91,12 @@ function runnerEnvironment(root: string, mode: Mode): NodeJS.ProcessEnv {
     GIT_CONFIG_NOSYSTEM: '1',
     GIT_ALLOW_PROTOCOL: 'file:http:https',
     ...repositoryAddress(root),
-    ...Object.fromEntries(['http_proxy', 'https_proxy', 'all_proxy', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY'].map((name) => [name, closed])),
+    ...Object.fromEntries(
+      ['http_proxy', 'https_proxy', 'all_proxy', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY'].map((name) => [
+        name,
+        closed,
+      ]),
+    ),
     no_proxy: '127.0.0.1,localhost,::1',
     NO_PROXY: '127.0.0.1,localhost,::1',
   };
@@ -119,19 +132,33 @@ async function installHarnesses(root: string, mode: Mode) {
 export async function startDashboard(environment: Environment, mode: Mode, live: Record<string, string>) {
   const { root, port } = environment;
   if (!(await portAvailable(port)))
-    throw new DevError(`Port ${port} is used by another process. Stop it, or remove VIBE_DEV_SLOT from .env to get a new address.`);
+    throw new DevError(
+      `Port ${port} is used by another process. Stop it, or remove VIBE_DEV_SLOT from .env to get a new address.`,
+    );
   await mkdir(devPaths(root).home, { recursive: true, mode: 0o700 });
-  await promisify(execFile)(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--config', 'apps/web/vite.config.ts'], {
-    cwd: root,
-    env: baseEnvironment(root),
-  }).catch((error: unknown) => {
-    throw new DevError(`The web build failed.\n${error instanceof Error && 'stderr' in error ? String(error.stderr) : String(error)}`);
+  await promisify(execFile)(
+    process.execPath,
+    ['node_modules/vite/bin/vite.js', 'build', '--config', 'apps/web/vite.config.ts'],
+    {
+      cwd: root,
+      env: baseEnvironment(root),
+    },
+  ).catch((error: unknown) => {
+    throw new DevError(
+      `The web build failed.\n${error instanceof Error && 'stderr' in error ? String(error.stderr) : String(error)}`,
+    );
   });
   const ports = { workerPort: await unusedPort(), linkPort: await unusedPort() };
-  await startService(root, 'dashboard', ['scripts/dev/dashboard.ts'], dashboardEnvironment(environment, mode, ports, live), {
-    mode,
-    ...ports,
-  });
+  await startService(
+    root,
+    'dashboard',
+    ['scripts/dev/dashboard.ts'],
+    dashboardEnvironment(environment, mode, ports, live),
+    {
+      mode,
+      ...ports,
+    },
+  );
   const client = new DashboardClient(environment);
   try {
     // Creating the database can take a while on a slow disk.
@@ -143,7 +170,8 @@ export async function startDashboard(environment: Environment, mode: Mode, live:
 }
 
 /** Whether a scenario has cut the runner off. The simulated network does not exist in live mode. */
-export const disconnected = (root: string, mode: Mode) => mode === 'simulated' && readControl(devPaths(root).control).link === 'down';
+export const disconnected = (root: string, mode: Mode) =>
+  mode === 'simulated' && readControl(devPaths(root).control).link === 'down';
 
 /** Pending work belongs to the mode it was created in. */
 export async function requireFinishedWork(client: DashboardClient, state: State, mode: Mode) {
@@ -174,7 +202,13 @@ export async function runnerCredentials(root: string) {
   return status === 200;
 }
 
-async function pairRunner(client: DashboardClient, state: State, save: (state: State) => Promise<void>, apiUrl: string, env: NodeJS.ProcessEnv) {
+async function pairRunner(
+  client: DashboardClient,
+  state: State,
+  save: (state: State) => Promise<void>,
+  apiUrl: string,
+  env: NodeJS.ProcessEnv,
+) {
   const { root } = client.environment;
   const Enrollment = z.object({ command: z.string(), runtimeId: z.uuid() });
   const enroll = (target: unknown) => client.attempt('POST', '/api/runtime-enrollments', { target });
@@ -183,23 +217,32 @@ async function pairRunner(client: DashboardClient, state: State, save: (state: S
   if (response.status === 404) response = await enroll({ kind: 'new' });
   if (response.status !== 200) throw new DevError(`Runner enrollment failed with HTTP ${response.status}.`);
   const { command, runtimeId } = Enrollment.parse(JSON.parse(response.body));
-  const enrollment = EnrollmentCommand.parse(JSON.parse(Buffer.from(command.split(' ').at(-1) ?? '', 'base64url').toString()));
+  const enrollment = EnrollmentCommand.parse(
+    JSON.parse(Buffer.from(command.split(' ').at(-1) ?? '', 'base64url').toString()),
+  );
   const token = Buffer.from(JSON.stringify({ ...enrollment, apiUrl })).toString('base64url');
   state.runtimeId = runtimeId;
   await save(state);
-  await promisify(execFile)(process.execPath, ['--import', 'tsx', 'apps/runner/src/cli-main.ts', '--state-dir', devPaths(root).runner, 'pair', token], {
-    cwd: root,
-    env,
-  }).catch((error: unknown) => {
+  await promisify(execFile)(
+    process.execPath,
+    ['--import', 'tsx', 'apps/runner/src/cli-main.ts', '--state-dir', devPaths(root).runner, 'pair', token],
+    {
+      cwd: root,
+      env,
+    },
+  ).catch((error: unknown) => {
     // The command line holds the enrollment token, so only the runner's own message is shown.
-    throw new DevError(`Runner pairing failed.\n${error instanceof Error && 'stderr' in error ? String(error.stderr) : ''}`);
+    throw new DevError(
+      `Runner pairing failed.\n${error instanceof Error && 'stderr' in error ? String(error.stderr) : ''}`,
+    );
   });
 }
 
 export async function startRunner(client: DashboardClient, state: State, save: (state: State) => Promise<void>) {
   const { root } = client.environment;
   const dashboard = await running(root, 'dashboard');
-  if (!dashboard?.workerPort) throw new DevError('The dashboard is not running. Start the environment with scripts/dev.sh up.');
+  if (!dashboard?.workerPort)
+    throw new DevError('The dashboard is not running. Start the environment with scripts/dev.sh up.');
   if (await running(root, 'runner')) return;
   const { mode } = dashboard;
   await requireFinishedWork(client, state, mode);
@@ -212,15 +255,28 @@ export async function startRunner(client: DashboardClient, state: State, save: (
   let configuration = await readRunner(root);
   if (configuration && !(await runnerCredentials(root))) configuration = undefined;
   const offline = disconnected(root, mode);
-  if (!configuration && offline) throw new DevError('The runner has to pair again, but a scenario has disconnected it. Reconnect it with scripts/dev.sh scenario next runner-outage, then retry.');
+  if (!configuration && offline)
+    throw new DevError(
+      'The runner has to pair again, but a scenario has disconnected it. Reconnect it with scripts/dev.sh scenario next runner-outage, then retry.',
+    );
   if (!configuration) await pairRunner(client, state, save, apiUrl, env);
   else if (configuration.apiUrl !== apiUrl)
     // The worker listener gets a free port at each start.
-    await writeFile(join(devPaths(root).runner, 'config.json'), JSON.stringify({ ...configuration, apiUrl }), { mode: 0o600 });
+    await writeFile(join(devPaths(root).runner, 'config.json'), JSON.stringify({ ...configuration, apiUrl }), {
+      mode: 0o600,
+    });
   const started = Date.now();
-  await startService(root, 'runner', ['apps/runner/src/cli-main.ts', '--state-dir', devPaths(root).runner, 'run'], env, { mode });
+  await startService(
+    root,
+    'runner',
+    ['apps/runner/src/cli-main.ts', '--state-dir', devPaths(root).runner, 'run'],
+    env,
+    { mode },
+  );
   if (offline) {
-    process.stderr.write('The runner started, but a scenario has disconnected it. See scripts/dev.sh scenario status.\n');
+    process.stderr.write(
+      'The runner started, but a scenario has disconnected it. See scripts/dev.sh scenario status.\n',
+    );
     return;
   }
   try {
@@ -228,7 +284,9 @@ export async function startRunner(client: DashboardClient, state: State, save: (
       root,
       'runner',
       async () => {
-        const runtime = (await client.get('/api/dashboard/runtimes', DashboardRuntimes)).find((item) => item.id === state.runtimeId);
+        const runtime = (await client.get('/api/dashboard/runtimes', DashboardRuntimes)).find(
+          (item) => item.id === state.runtimeId,
+        );
         return runtime?.lastSeen != null && Date.parse(runtime.lastSeen) > started && runtime.state !== 'offline';
       },
       90_000,

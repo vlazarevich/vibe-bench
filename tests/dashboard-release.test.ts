@@ -27,18 +27,33 @@ afterAll(async () => {
   if (root) await rm(root, { recursive: true, force: true });
 });
 
-const sha256 = async (path: string) => createHash('sha256').update(await readFile(path)).digest('hex');
+const sha256 = async (path: string) =>
+  createHash('sha256')
+    .update(await readFile(path))
+    .digest('hex');
 
 test('the archive is self-contained, pinned to the lockfile, and links only inside itself', async () => {
   const sums = await readFile(join(assets, 'SHA256SUMS'), 'utf8');
-  expect(sums).toBe(`${await sha256(join(assets, archiveName))}  ${archiveName}\n${await sha256(join(assets, 'install-dashboard.sh'))}  install-dashboard.sh\n`);
+  expect(sums).toBe(
+    `${await sha256(join(assets, archiveName))}  ${archiveName}\n${await sha256(join(assets, 'install-dashboard.sh'))}  install-dashboard.sh\n`,
+  );
   const extracted = join(root, 'extracted');
   await mkdir(extracted);
   execFileSync('tar', ['-xzf', join(assets, archiveName), '-C', extracted]);
   const top = join(extracted, 'vibe-bench-dashboard');
-  expect((await readdir(extracted))).toEqual(['vibe-bench-dashboard']);
+  expect(await readdir(extracted)).toEqual(['vibe-bench-dashboard']);
   expect(await readFile(join(top, 'VERSION'), 'utf8')).toBe(`${version}\n`);
-  for (const file of ['dist/server/serve.mjs', 'dist/server/migrate.mjs', 'dist/server/database-worker.mjs', 'dist/server/migrations/011-preview-grants.sql', 'dist/web/index.html', 'deploy/systemd/vibe-bench.service', '.env.example', 'node_modules/embedded-postgres/package.json', 'node_modules/@embedded-postgres/linux-x64/native/bin/postgres'])
+  for (const file of [
+    'dist/server/serve.mjs',
+    'dist/server/migrate.mjs',
+    'dist/server/database-worker.mjs',
+    'dist/server/migrations/011-preview-grants.sql',
+    'dist/web/index.html',
+    'deploy/systemd/vibe-bench.service',
+    '.env.example',
+    'node_modules/embedded-postgres/package.json',
+    'node_modules/@embedded-postgres/linux-x64/native/bin/postgres',
+  ])
     await lstat(join(top, file));
   const modules = await readdir(join(top, 'node_modules'));
   for (const dev of ['vitest', 'vite', '@playwright', 'typescript']) expect(modules).not.toContain(dev);
@@ -58,7 +73,9 @@ test('the installer keeps database state and settings outside what upgrades repl
   const commands = join(root, 'commands');
   const installed = join(root, 'opt dir', 'vibe-bench');
   await mkdir(commands);
-  await writeFile(join(commands, 'curl'), `#!/bin/sh
+  await writeFile(
+    join(commands, 'curl'),
+    `#!/bin/sh
 set -eu
 url=
 output=
@@ -70,19 +87,39 @@ case "$url" in */releases/latest) printf 'https://github.com/example/fork/releas
   https://github.com/example/fork/releases/download/"$TEST_VERSION"/*) cp "$TEST_ASSETS/\${url##*/}" "$output";;
   *) exit 22;;
 esac
-`, { mode: 0o755 });
+`,
+    { mode: 0o755 },
+  );
   const source = await readFile('scripts/install-dashboard.sh');
   const state = join(root, 'state dir');
-  const env = { ...process.env, PATH: `${commands}:${dirname(process.execPath)}:/usr/bin:/bin`, VIBE_REPOSITORY: 'example/fork', VIBE_DASHBOARD_INSTALL_DIR: installed, VIBE_DASHBOARD_STATE_DIR: state, TEST_VERSION: version, TEST_ASSETS: assets };
-  const install = (overrides: Record<string, string> = {}) => execFileSync('/bin/sh', [], { input: source, env: { ...env, ...overrides }, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
+  const env = {
+    ...process.env,
+    PATH: `${commands}:${dirname(process.execPath)}:/usr/bin:/bin`,
+    VIBE_REPOSITORY: 'example/fork',
+    VIBE_DASHBOARD_INSTALL_DIR: installed,
+    VIBE_DASHBOARD_STATE_DIR: state,
+    TEST_VERSION: version,
+    TEST_ASSETS: assets,
+  };
+  const install = (overrides: Record<string, string> = {}) =>
+    execFileSync('/bin/sh', [], {
+      input: source,
+      env: { ...env, ...overrides },
+      encoding: 'utf8',
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
   expect(() => install({ VIBE_DASHBOARD_STATE_DIR: join(installed, 'data') })).toThrow(/outside the installation/);
   expect(() => install({ VIBE_DASHBOARD_STATE_DIR: 'relative' })).toThrow(/absolute path/);
   expect(() => install({ VIBE_DASHBOARD_STATE_DIR: join(root, 'quoted"state') })).toThrow(/must not contain quotes/);
   // A symlinked spelling of a path inside the installation is still inside it.
   await mkdir(dirname(installed), { recursive: true });
   await symlink(dirname(installed), join(root, 'alias'));
-  expect(() => install({ VIBE_DASHBOARD_STATE_DIR: join(root, 'alias', 'vibe-bench', 'data') })).toThrow(/outside the installation/);
-  expect(() => install({ VIBE_DASHBOARD_STATE_DIR: join(root, 'alias') + '/missing/../vibe-bench/data' })).toThrow(/outside the installation/);
+  expect(() => install({ VIBE_DASHBOARD_STATE_DIR: join(root, 'alias', 'vibe-bench', 'data') })).toThrow(
+    /outside the installation/,
+  );
+  expect(() => install({ VIBE_DASHBOARD_STATE_DIR: join(root, 'alias') + '/missing/../vibe-bench/data' })).toThrow(
+    /outside the installation/,
+  );
   expect(install()).toContain(`Installed dashboard ${version}`);
   // A first install points embedded state outside the installation, with a fixed port.
   const created = await readFile(join(installed, '.env'), 'utf8');
@@ -99,7 +136,9 @@ esac
   expect(() => install({ VIBE_REPOSITORY: 'not a repository' })).toThrow(/owner\/name/);
   await mkdir(join(root, 'occupied'));
   await writeFile(join(root, 'occupied', 'notes.txt'), 'unrelated');
-  expect(() => install({ VIBE_DASHBOARD_INSTALL_DIR: join(root, 'occupied') })).toThrow(/not a Vibe bench dashboard installation/);
+  expect(() => install({ VIBE_DASHBOARD_INSTALL_DIR: join(root, 'occupied') })).toThrow(
+    /not a Vibe bench dashboard installation/,
+  );
   // A built source checkout has the server bundle but no VERSION marker, or has .git; it is never replaced.
   const checkout = join(root, 'checkout');
   await mkdir(join(checkout, 'dist/server'), { recursive: true });
@@ -116,22 +155,37 @@ esac
 
   const port = await unusedPort();
   // No VIBE_LOCAL_ROOT here: the installer's .env decides where the database lives.
-  const child = spawn(process.execPath, ['--env-file-if-exists=.env', 'dist/server/serve.mjs'], { cwd: installed, env: { PATH: process.env.PATH ?? '', VIBE_PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, ['--env-file-if-exists=.env', 'dist/server/serve.mjs'], {
+    cwd: installed,
+    env: { PATH: process.env.PATH ?? '', VIBE_PORT: String(port) },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
   let output = '';
-  child.stdout.on('data', (data) => { output += String(data); });
-  child.stderr.on('data', (data) => { output += String(data); });
+  child.stdout.on('data', (data) => {
+    output += String(data);
+  });
+  child.stderr.on('data', (data) => {
+    output += String(data);
+  });
   const origin = `http://127.0.0.1:${port}`;
   try {
     const deadline = Date.now() + 90_000;
     for (;;) {
       if (child.exitCode !== null) throw new Error(`Dashboard exited: ${output}`);
-      try { if ((await fetch(`${origin}/api/health`)).ok) break; } catch {}
+      try {
+        if ((await fetch(`${origin}/api/health`)).ok) break;
+      } catch {}
       if (Date.now() > deadline) throw new Error(`Dashboard did not start: ${output}`);
       await setTimeout(200);
     }
     expect(await (await fetch(origin)).text()).toContain('packaged dashboard');
     expect(await (await fetch(`${origin}/api/access/session`)).json()).toMatchObject({ passwordRequired: true });
-    const login = (password: string) => fetch(`${origin}/api/access/login`, { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ password }) });
+    const login = (password: string) =>
+      fetch(`${origin}/api/access/login`, {
+        method: 'POST',
+        headers: { origin, 'content-type': 'application/json' },
+        body: JSON.stringify({ password }),
+      });
     expect((await login(' kept secret ')).status).toBe(401);
     expect((await login('kept secret')).status).toBe(200);
   } finally {

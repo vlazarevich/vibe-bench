@@ -1,5 +1,10 @@
 /** Reads everything a dashboard user can see, for comparing environments and moments. */
-import { BlindGradingTask, BlindGradingSession, GradingOverview, RevealedEntrants } from '../../packages/contracts/src/blind-grading.ts';
+import {
+  BlindGradingTask,
+  BlindGradingSession,
+  GradingOverview,
+  RevealedEntrants,
+} from '../../packages/contracts/src/blind-grading.ts';
 import { ConfiguredRunView } from '../../packages/contracts/src/configured-runs.ts';
 import { DashboardRuns, DashboardRuntimes } from '../../packages/contracts/src/dashboard.ts';
 import { ResultsData } from '../../packages/contracts/src/results.ts';
@@ -15,8 +20,19 @@ export async function observe(client: DashboardClient) {
   const suites = [];
   // Oldest first, so that later records do not move earlier ones.
   for (const { lastRun, lastRunNumber, suiteId } of (await client.get('/api/suites', SuiteList)).reverse()) {
-    const [{ content, assessment }, history] = [await client.get(`/api/suites/${suiteId}`, SuiteView), await client.get(`/api/suites/${suiteId}/history`, SuiteHistory)];
-    suites.push({ id: suiteId, title: content.definition.title, lastRun, lastRunNumber, current: content.contentId, ready: assessment.kind, history: history.reverse() });
+    const [{ content, assessment }, history] = [
+      await client.get(`/api/suites/${suiteId}`, SuiteView),
+      await client.get(`/api/suites/${suiteId}/history`, SuiteHistory),
+    ];
+    suites.push({
+      id: suiteId,
+      title: content.definition.title,
+      lastRun,
+      lastRunNumber,
+      current: content.contentId,
+      ready: assessment.kind,
+      history: history.reverse(),
+    });
   }
   suites.sort((a, b) => ((a.history[0]?.createdAt ?? '') < (b.history[0]?.createdAt ?? '') ? -1 : 1));
   const runs = [];
@@ -24,14 +40,23 @@ export async function observe(client: DashboardClient) {
   for (const summary of (await client.get('/api/dashboard/runs', DashboardRuns)).reverse()) {
     const run = await client.get(`/api/configured-runs/${summary.id}`, ConfiguredRunView);
     const { runtimeName: _, reviewId: __, ...shown } = summary;
-    runs.push({ ...shown, title: summary.title, contentId: run.snapshot.content.contentId, taskIds: run.snapshot.selectedTaskIds, preparation: run.preparation, attempts: run.attempts });
+    runs.push({
+      ...shown,
+      title: summary.title,
+      contentId: run.snapshot.content.contentId,
+      taskIds: run.snapshot.selectedTaskIds,
+      preparation: run.preparation,
+      attempts: run.attempts,
+    });
     for (const entry of (await client.get(`/api/configured-runs/${summary.id}/gradings`, GradingOverview)).reverse()) {
       const judgments = entry.own ? await readJudgments(client, entry.id, entry.submittedAt !== null) : null;
       gradings.push({ runId: summary.id, ...entry, judgments });
     }
   }
   const { observations } = await client.get('/api/results?from=2000-01-01&to=2100-01-01&source=live', ResultsData);
-  const runtimes = (await client.get('/api/dashboard/runtimes', DashboardRuntimes)).map(({ id, connected, registration }) => ({ id, connected, harnesses: registration?.harnesses }));
+  const runtimes = (await client.get('/api/dashboard/runtimes', DashboardRuntimes)).map(
+    ({ id, connected, registration }) => ({ id, connected, harnesses: registration?.harnesses }),
+  );
   // Leading with the run number keeps the order independent of random IDs.
   const numbers = new Map<string, number>(runs.map((run) => [run.id, run.number]));
   const results = sorted(observations.map(({ runId, ...grade }) => ({ run: numbers.get(runId), ...grade })));
@@ -73,14 +98,24 @@ export function normalize(observation: Observation, anchor = '1970-01-01') {
   return JSON.stringify(
     observation,
     (key, value: unknown) => {
-      if (value && typeof value === 'object' && 'sha256' in value && 'name' in value && varying.test(String(value.name))) return { ...value, bytes: 0, sha256: 'varies' };
+      if (
+        value &&
+        typeof value === 'object' &&
+        'sha256' in value &&
+        'name' in value &&
+        varying.test(String(value.name))
+      )
+        return { ...value, bytes: 0, sha256: 'varies' };
       // Covers the content's date and IDs, which are compared themselves.
       if (key === 'digest' && typeof value === 'string') return undefined;
       return value;
     },
     2,
   )
-    .replace(/"(\d{4}-\d\d-\d\d)(?:T([\d:.]+)Z)?"/g, (_, date: string, time?: string) => `"${day(Date.parse(date))}${time ? ` ${time}` : ''}"`)
+    .replace(
+      /"(\d{4}-\d\d-\d\d)(?:T([\d:.]+)Z)?"/g,
+      (_, date: string, time?: string) => `"${day(Date.parse(date))}${time ? ` ${time}` : ''}"`,
+    )
     .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, (uuid) => {
       if (uuid.startsWith('5eed')) return uuid;
       if (!names.has(uuid)) names.set(uuid, `id-${names.size + 1}`);

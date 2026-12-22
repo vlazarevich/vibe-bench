@@ -55,13 +55,22 @@ test('OPS-1/OPS-2: both listeners log unexpected failures under the returned req
         headers: { cookie: 'vibe_session=private-cookie', 'x-request-id': 'forged' },
       }),
     );
-    expect(preview).toMatchObject({ event: 'request_failed', method: 'GET', route: '/preview/:token/*', error: { type: 'DatabaseError', code: '42P01' } });
-    expect(preview.error.frames.some((frame) => frame.includes('apps/server/src/features/html-preview.ts:'))).toBe(true);
+    expect(preview).toMatchObject({
+      event: 'request_failed',
+      method: 'GET',
+      route: '/preview/:token/*',
+      error: { type: 'DatabaseError', code: '42P01' },
+    });
+    expect(preview.error.frames.some((frame) => frame.includes('apps/server/src/features/html-preview.ts:'))).toBe(
+      true,
+    );
     expect(JSON.stringify(preview)).not.toMatch(new RegExp(`${token}|private-|forged|${process.cwd()}`));
 
     records.length = 0;
     const status = await expectLoggedFailure(
-      await fetch(`${workerUrl}/api/worker/status`, { headers: { authorization: `Bearer ${randomUUID()}.${'b'.repeat(64)}` } }),
+      await fetch(`${workerUrl}/api/worker/status`, {
+        headers: { authorization: `Bearer ${randomUUID()}.${'b'.repeat(64)}` },
+      }),
     );
     expect(status).toMatchObject({ method: 'GET', route: '/api/worker/status', error: { code: '42P01' } });
     expect(JSON.stringify(status)).not.toContain('b'.repeat(64));
@@ -94,7 +103,11 @@ test('OPS-4: expected client errors keep their responses and are not logged', as
   expect((await post('/api/suites', '{')).status).toBe(400);
   expect((await fetch(`${url}/api/suites/${randomUUID()}`)).status).toBe(404);
   expect((await fetch(`${workerUrl}/api/worker/status`)).status).toBe(401);
-  const enrollment = await fetch(`${workerUrl}/api/worker/enrollments`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+  const enrollment = await fetch(`${workerUrl}/api/worker/enrollments`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{}',
+  });
   expect(enrollment.status).toBe(400);
   expect(await enrollment.json()).toEqual({ error: 'Invalid request' });
   expect(invalid.headers.get('x-request-id')).toBeNull();
@@ -108,7 +121,9 @@ test('OPS-2: error descriptions omit messages, including ones that imitate stack
   expect(described.code).toBeUndefined();
   expect(described.frames[0]).toMatch(/^(?:.* )?server-errors\.test\.ts:\d+:\d+$/);
   expect(JSON.stringify(described)).not.toContain('private');
-  const unlocatable = Object.assign(new Error('replaced'), { stack: 'Error: private original\n    at private (/srv/private.ts:1:1)' });
+  const unlocatable = Object.assign(new Error('replaced'), {
+    stack: 'Error: private original\n    at private (/srv/private.ts:1:1)',
+  });
   expect(describeError(unlocatable).frames).toEqual([]);
   expect(describeError('private')).toEqual({ type: 'NonError', frames: [] });
 });

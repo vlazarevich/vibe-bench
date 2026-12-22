@@ -13,7 +13,7 @@
   border: 1px solid var(--border-default);
   border-radius: 0.4rem;
   font:
-    0.9rem/1.6 ui-monospace,
+    0.9rem / 1.6 ui-monospace,
     monospace;
 }
 .result-image,
@@ -47,7 +47,7 @@
   margin: 0.2rem 0;
   padding: 0.5rem 0.75rem;
 }
-.result-code nav button[aria-pressed='true'] {
+.result-code nav button[aria-pressed="true"] {
   outline: 2px solid var(--border-selected);
 }
 .diff-added {

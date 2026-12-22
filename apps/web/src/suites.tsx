@@ -246,9 +246,10 @@ export function Suites() {
       key: 'lastRun',
       label: 'Last run',
       width: '170px',
-      render: (row) => row.lastRunNumber ? runLabel(row.lastRunNumber) : '—',
-      href: (row) => row.lastRunNumber ? `/?view=runs&q=${encodeURIComponent(runLabel(row.lastRunNumber))}` : undefined,
-      suffix: (row) => row.lastRun ? shortDate(row.lastRun) : '',
+      render: (row) => (row.lastRunNumber ? runLabel(row.lastRunNumber) : '—'),
+      href: (row) =>
+        row.lastRunNumber ? `/?view=runs&q=${encodeURIComponent(runLabel(row.lastRunNumber))}` : undefined,
+      suffix: (row) => (row.lastRun ? shortDate(row.lastRun) : ''),
     },
   ];
   const assessment = draft ? Definition.safeParse(draft) : null;
@@ -315,7 +316,8 @@ export function Suites() {
                 value={tab}
                 onChange={(value) => {
                   setTab(value);
-                  if (value === 'tasks' && !selected) setSelected(draft.categories.flatMap((c) => c.tasks)[0]?.id ?? '');
+                  if (value === 'tasks' && !selected)
+                    setSelected(draft.categories.flatMap((c) => c.tasks)[0]?.id ?? '');
                 }}
               />
               <div className="actions">
@@ -338,7 +340,13 @@ export function Suites() {
                   onClick={() => void save('revision')}
                 />
                 {saved && (
-                  <IconButton size="sm" icon="more" label="History and recovery" tooltip onClick={() => setShowHistory(true)} />
+                  <IconButton
+                    size="sm"
+                    icon="more"
+                    label="History and recovery"
+                    tooltip
+                    onClick={() => setShowHistory(true)}
+                  />
                 )}
               </div>
             </div>
