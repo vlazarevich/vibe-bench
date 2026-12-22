@@ -25,5 +25,6 @@ The catalog adds names, creators, licenses, sizes, context windows, and modaliti
 - **CAT-6** Models match by name, slug, or alias, ignoring case. A provider prefix is dropped only when the rest matches one model. Nothing is matched by similarity.
 - **CAT-7** Undisclosed licenses, sizes, and modalities stay unknown. The Free tier omits most of them.
 - **CAT-8** Size classes come from disclosed parameters in billions: XS below 4, S below 12, M below 40, L below 100, XL below 400, and XXL from 400. These are this product's categories, not Artificial Analysis's.
+- **CAT-9** A stored catalog belongs to the endpoint it came from. After the endpoint changes, the old catalog is not served, and the next successful refresh replaces it.
 
-To simulate the catalog, point `VIBE_MODEL_CATALOG_URL` at a local server that returns the page format in `model-catalog.ts` and set any non-empty key. Use a fresh database: the stored catalog does not record its endpoint, so an existing one is served until it is a day old. Never send a real key to an endpoint you do not trust.
+To simulate the catalog, point `VIBE_MODEL_CATALOG_URL` at a local server that returns the page format in `model-catalog.ts` and set any non-empty key. [Development environments](../development.md) do this by default. Never send a real key to an endpoint you do not trust.

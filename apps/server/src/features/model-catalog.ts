@@ -76,7 +76,9 @@ export function modelCatalog(
   let retryAt = 0;
   let lastError: string | null = null;
   async function read(): Promise<ModelCatalog> {
-    const rows = await pool.query('SELECT fetched_at,tier,models FROM model_catalog WHERE singleton');
+    const rows = await pool.query('SELECT fetched_at,tier,models FROM model_catalog WHERE endpoint=$1', [
+      catalogEndpoint,
+    ]);
     const cached = z
       .object({ fetched_at: z.date(), tier: z.string(), models: z.array(CatalogModel) })
       .optional()
@@ -130,8 +132,8 @@ export function modelCatalog(
         throw new Error('Artificial Analysis returned duplicate model identities.');
       const fetchedAt = new Date().toISOString();
       await pool.query(
-        `INSERT INTO model_catalog(singleton,fetched_at,tier,models) VALUES(true,$1,$2,$3) ON CONFLICT(singleton) DO UPDATE SET fetched_at=$1,tier=$2,models=$3`,
-        [fetchedAt, tier, JSON.stringify(models)],
+        `INSERT INTO model_catalog(singleton,fetched_at,tier,models,endpoint) VALUES(true,$1,$2,$3,$4) ON CONFLICT(singleton) DO UPDATE SET fetched_at=$1,tier=$2,models=$3,endpoint=$4`,
+        [fetchedAt, tier, JSON.stringify(models), catalogEndpoint],
       );
       lastError = null;
       return {

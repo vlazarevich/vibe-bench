@@ -244,6 +244,14 @@ test('Artificial Analysis uses server credential, Pro-to-Free fallback, paginati
   expect(failed.status).toBe('unavailable');
   expect(failed.models).toEqual(a.models);
   expect(JSON.stringify(failed)).not.toContain(secret);
+  // CAT-9: another endpoint neither serves nor keeps this catalog, with or without a key.
+  const elsewhere = 'http://127.0.0.1:9/models';
+  const failing = async () => {
+    throw new Error(secret);
+  };
+  expect(await modelCatalog(pool, secret, failing, elsewhere)()).toMatchObject({ status: 'unavailable', models: [] });
+  expect(await modelCatalog(pool, '', failing, elsewhere)()).toMatchObject({ status: 'unconfigured', models: [] });
+  expect((await modelCatalog(pool, secret, failing)()).models).toEqual(a.models);
   const pro = modelCatalog(pool, secret, async () =>
     Response.json({
       tier: 'pro',

@@ -1,0 +1,188 @@
+import { execFile } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { chmod, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { join } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
+import { parseEnv, promisify } from 'node:util';
+import { z } from 'zod';
+import { ApiUrl } from '../../packages/contracts/src/access.ts';
+import { acquireLocalLock } from '../local-lock.ts';
+
+/** A failure the user can act on; printed without a stack. */
+export class DevError extends Error {}
+
+export const Mode = z.enum(['simulated', 'live']);
+export type Mode = z.infer<typeof Mode>;
+
+const MachineConfig = z.object({
+  worktreeOrigin: z.string().includes('{slot}').optional(),
+  portBase: z.number().int().min(1024).max(65_000).default(4300),
+  maxSlots: z.number().int().min(1).max(500).default(99),
+});
+type MachineConfig = z.infer<typeof MachineConfig>;
+
+/** Everything `reset` removes lives under `data`. */
+export function devPaths(root: string) {
+  const data = join(root, '.local', 'dev');
+  return {
+    data,
+    state: join(data, 'state.json'),
+    dashboard: join(data, 'dashboard'),
+    runner: join(data, 'runner'),
+    home: join(data, 'home'),
+    bin: join(data, 'bin'),
+    run: join(data, 'run'),
+    session: join(data, 'run', 'session'),
+    logs: join(data, 'logs'),
+  };
+}
+
+const State = z.object({
+  seed: z.enum(['reference', 'empty']),
+  seeded: z.boolean(),
+  /** Mode the runner last ran in. */
+  runnerMode: Mode.optional(),
+  runtimeId: z.uuid().optional(),
+  suiteId: z.uuid().optional(),
+});
+export type State = z.infer<typeof State>;
+
+export async function readOptional(path: string) {
+  try {
+    return await readFile(path, 'utf8');
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')) return undefined;
+    throw error;
+  }
+}
+export async function readState(root: string) {
+  const text = await readOptional(devPaths(root).state);
+  return text === undefined ? undefined : State.parse(JSON.parse(text));
+}
+export async function writeState(root: string, state: State) {
+  await mkdir(devPaths(root).data, { recursive: true, mode: 0o700 });
+  await writeFile(devPaths(root).state, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 });
+}
+
+export type Worktree = { root: string; branch: string };
+/** The first entry is the primary checkout. */
+export async function worktrees(root: string): Promise<Worktree[]> {
+  const { stdout } = await promisify(execFile)('git', ['worktree', 'list', '--porcelain'], { cwd: root });
+  return stdout.split('\n\n').flatMap((entry) => {
+    const path = /^worktree (.+)$/m.exec(entry)?.[1];
+    if (!path || /^(?:bare|prunable)/m.test(entry)) return [];
+    return [{ root: path, branch: /^branch refs\/heads\/(.+)$/m.exec(entry)?.[1] ?? '(detached)' }];
+  });
+}
+
+/** A worktree's own file replaces the primary checkout's machine defaults. */
+async function machineConfig(root: string, primary: string): Promise<MachineConfig> {
+  for (const directory of new Set([root, primary])) {
+    const path = join(directory, '.local', 'dev.json');
+    const text = await readOptional(path);
+    if (text === undefined) continue;
+    let value: unknown;
+    try {
+      value = JSON.parse(text);
+    } catch {
+      throw new DevError(`${path} is not valid JSON.`);
+    }
+    const parsed = MachineConfig.safeParse(value);
+    if (!parsed.success || parsed.data.portBase + parsed.data.maxSlots > 65_535)
+      throw new DevError(`${path} has invalid settings. Expected worktreeOrigin with {slot}, portBase, and maxSlots.`);
+    return parsed.data;
+  }
+  return MachineConfig.parse({});
+}
+
+export type Environment = {
+  root: string;
+  slot: number;
+  port: number;
+  origin: string;
+  /** Set when the origin is remote; the dashboard then requires it. */
+  password: string | undefined;
+};
+async function settings(root: string) {
+  const env = parseEnv((await readOptional(join(root, '.env'))) ?? '');
+  const slot = z.coerce.number().int().min(1).safeParse(env.VIBE_DEV_SLOT || undefined);
+  return { slot: slot.success ? slot.data : undefined, password: env.VIBE_DEV_PASSWORD?.trim() || undefined };
+}
+export async function readEnvironment(root: string, primary: string): Promise<Environment | undefined> {
+  const { slot, password } = await settings(root);
+  if (slot === undefined) return undefined;
+  const config = await machineConfig(root, primary);
+  if (slot > config.maxSlots) throw new DevError(`VIBE_DEV_SLOT in ${join(root, '.env')} must be at most ${config.maxSlots}.`);
+  const port = config.portBase + slot;
+  if (config.worktreeOrigin === undefined) return { root, slot, port, origin: `http://127.0.0.1:${port}`, password: undefined };
+  const origin = ApiUrl.safeParse(config.worktreeOrigin.replaceAll('{slot}', String(slot)));
+  if (!origin.success) throw new DevError('worktreeOrigin in .local/dev.json must be an HTTPS origin without a path.');
+  if (!password) throw new DevError('VIBE_DEV_PASSWORD is missing from .env. Run scripts/dev.sh setup.');
+  return { root, slot, port, origin: origin.data, password };
+}
+
+export async function portAvailable(port: number) {
+  const server = createServer();
+  return new Promise<boolean>((done) => {
+    server.once('error', () => done(false));
+    server.listen(port, '127.0.0.1', () => server.close(() => done(true)));
+  });
+}
+
+async function setVariables(root: string, values: Record<string, string>) {
+  const path = join(root, '.env');
+  let text = (await readOptional(path)) ?? '';
+  for (const [name, value] of Object.entries(values)) {
+    const line = new RegExp(`^${name}=.*$`, 'm');
+    if (line.test(text)) text = text.replace(line, `${name}=${value}`);
+    else text += `${text && !text.endsWith('\n') ? '\n' : ''}${name}=${value}\n`;
+  }
+  await writeFile(path, text, { mode: 0o600 });
+  await chmod(path, 0o600);
+}
+
+/** Gives the worktree a slot no other worktree holds, and a password when it is reachable remotely. */
+export async function prepareEnvironment(root: string, all: Worktree[]): Promise<Environment> {
+  const primary = all[0]?.root ?? root;
+  const { stdout } = await promisify(execFile)('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: root });
+  const release = await waitForLock(await realpath(stdout.trim()));
+  try {
+    const config = await machineConfig(root, primary);
+    const others = await Promise.all(
+      all.filter((other) => other.root !== root).map(async (other) => ({ root: other.root, ...(await settings(other.root)) })),
+    );
+    let { slot, password } = await settings(root);
+    const holder = slot === undefined ? undefined : others.find((other) => other.slot === slot);
+    if (holder) {
+      // A copied .env brings another worktree's slot and password with it.
+      if ((await readState(root)) === undefined) slot = password = undefined;
+      else if ((await readState(holder.root)) !== undefined)
+        throw new DevError(`Slot ${slot} is also used by ${holder.root}. Remove VIBE_DEV_SLOT from this worktree's .env to get a new address.`);
+    }
+    const values: Record<string, string> = {};
+    if (slot === undefined) {
+      for (let candidate = 1; candidate <= config.maxSlots && slot === undefined; candidate++)
+        if (!others.some((other) => other.slot === candidate) && (await portAvailable(config.portBase + candidate))) slot = candidate;
+      if (slot === undefined) throw new DevError(`All ${config.maxSlots} development slots are in use.`);
+      values.VIBE_DEV_SLOT = String(slot);
+    }
+    if (config.worktreeOrigin !== undefined && !password) values.VIBE_DEV_PASSWORD = randomBytes(18).toString('base64url');
+    if (Object.keys(values).length) await setVariables(root, values);
+    const environment = await readEnvironment(root, primary);
+    if (!environment) throw new DevError('Worktree settings could not be saved to .env.');
+    return environment;
+  } finally {
+    await release();
+  }
+}
+async function waitForLock(directory: string) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await acquireLocalLock(directory);
+    } catch (error) {
+      if (attempt >= 100) throw error;
+      await setTimeout(100);
+    }
+  }
+}

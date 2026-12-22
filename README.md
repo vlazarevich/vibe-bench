@@ -6,6 +6,8 @@ To self-host the dashboard with Docker Compose or the release archive, follow th
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fvlazarevich%2Fvibe-bench&env=VIBE_APP_PASSWORD&envDescription=Set+a+long+random+dashboard+password.+See+the+deployment+guide+for+database+and+preview+setup.&envLink=https%3A%2F%2Fgithub.com%2Fvlazarevich%2Fvibe-bench%2Fblob%2Fmain%2Fdocs%2Fvercel.md&products=%5B%7B%22type%22%3A%22integration%22%2C%22protocol%22%3A%22storage%22%2C%22productSlug%22%3A%22neon%22%2C%22integrationSlug%22%3A%22neon%22%7D%5D)
 
+To work on the code, use an isolated [development environment](docs/development.md): `scripts/dev.sh up` starts the dashboard and a paired runner with sample data and simulated providers.
+
 ## Start the dashboard
 
 Use Linux x64, the Node version in [`.node-version`](.node-version), and pnpm 11.22.0. Running an installed release has [fewer requirements](docs/architecture.md#platforms).
@@ -126,6 +128,7 @@ Regenerate the 16, 32, 48, 180, 192, and 512 pixel PNGs and multi-size ICO with
 - [Runner protocol](docs/contracts/runner-protocol.md)
 - [Artifacts and result viewing](docs/contracts/artifacts-evaluation.md)
 - [Server errors](docs/contracts/server-errors.md)
+- [Development environments](docs/development.md)
 - [Development workflow](docs/agent-workflow.md)
 - [Dashboard deployment](docs/deployment.md)
 - [Release and installation](docs/releases.md)
