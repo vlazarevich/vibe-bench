@@ -45,6 +45,8 @@ const State = z.object({
   runnerMode: Mode.optional(),
   runtimeId: z.uuid().optional(),
   suiteId: z.uuid().optional(),
+  /** Lets an interrupted seed resume its own grading. The authority is that grading's cookie. */
+  grading: z.object({ requestId: z.uuid(), authority: z.string().regex(/^[a-f0-9]{64}$/) }).optional(),
 });
 export type State = z.infer<typeof State>;
 

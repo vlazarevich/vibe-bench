@@ -76,6 +76,9 @@ export class DashboardClient {
     await writeFile(path, login.cookie, { mode: 0o600 });
   }
 
+  setCookie(name: string, value: string) {
+    this.#cookies.set(name, value);
+  }
   async attempt(method: 'GET' | 'POST', path: string, body?: unknown) {
     return this.#send(method, path, body);
   }

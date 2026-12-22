@@ -44,15 +44,18 @@ export const IDLE = '{"kind":"idle"}';
 /**
  * Terminals and agent sessions can run in a systemd scope whose processes all stop with it, detached
  * or not. A scope of its own keeps the service running. systemd-run replaces itself with the command,
- * so the PID stays the same. Without a systemd user session, the detached process is enough.
+ * so the PID stays the same. Without a systemd user manager, the detached process is enough.
  */
 async function outlivingCaller(service: Service, command: string[], env: NodeJS.ProcessEnv) {
   const scope = ['systemd-run', '--user', '--scope', '--collect', '--quiet', `--description=Vibe bench development ${service}`, '--'];
-  const available = await promisify(execFile)(scope[0]!, [...scope.slice(1), 'true'], { timeout: 10_000 }).then(
-    () => true,
-    () => false,
-  );
-  if (!available) return { command, env };
+  const runtime = process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid?.()}`;
+  if (!(await stat(join(runtime, 'systemd/private')).catch(() => undefined))) return { command, env };
+  try {
+    await promisify(execFile)(scope[0]!, [...scope.slice(1), 'true'], { timeout: 10_000 });
+  } catch {
+    process.stderr.write(`Warning: systemd could not give the ${service} its own scope. It may stop when this terminal or agent session ends.\n`);
+    return { command, env };
+  }
   // systemd-run needs the session bus; the service only keeps variables it was given.
   const bus = ['XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS'].filter((name) => env[name] === undefined && process.env[name] !== undefined);
   return {

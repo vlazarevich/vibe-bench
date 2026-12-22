@@ -1,3 +1,4 @@
+import { randomBytes, randomUUID } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
 import { BlindGradingSession, BlindGradingTask, GradingLifecycle, Judgment } from '../../packages/contracts/src/blind-grading.ts';
 import { ConfiguredRunView } from '../../packages/contracts/src/configured-runs.ts';
@@ -87,7 +88,17 @@ export async function seed(client: DashboardClient, state: State, save: (state: 
   }
   // A run the user cancelled stays as it is.
   if (!run?.canGrade || run.gradings > 0) return;
-  const session = await client.post('/api/blind-grading', BlindGradingSession, { reviewId: run.reviewId, graderName: 'Sample reviewer' });
+  if (!state.grading) {
+    state.grading = { requestId: randomUUID(), authority: randomBytes(32).toString('hex') };
+    await save(state);
+  }
+  // After an interruption, the same request returns the same session and the same judgments replay.
+  client.setCookie('vibe_grading_authority', state.grading.authority);
+  const session = await client.post('/api/blind-grading', BlindGradingSession, {
+    reviewId: run.reviewId,
+    requestId: state.grading.requestId,
+    graderName: 'Sample reviewer',
+  });
   let position = 0;
   for (const entry of session.categories.flatMap((category) => category.tasks)) {
     const detail = await client.get(`/api/blind-grading/${session.id}/tasks/${entry.handle}`, BlindGradingTask);

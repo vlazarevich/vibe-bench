@@ -7,7 +7,9 @@ import { dirname, join, resolve } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { parseEnv, promisify } from 'node:util';
 import { DashboardClient } from '../scripts/dev/client.ts';
-import { portAvailable, readEnvironment, readState, type Environment } from '../scripts/dev/environment.ts';
+import { portAvailable, readEnvironment, readState, writeState, type Environment } from '../scripts/dev/environment.ts';
+import { seed } from '../scripts/dev/seed.ts';
+import { GradingOverview } from '../packages/contracts/src/blind-grading.ts';
 import { ConfiguredRunView } from '../packages/contracts/src/configured-runs.ts';
 import { DashboardRuns, DashboardRuntimes } from '../packages/contracts/src/dashboard.ts';
 import { ModelCatalog } from '../packages/contracts/src/model-catalog.ts';
@@ -171,7 +173,8 @@ test('restarts, repeated seeding, runner control, and re-pairing keep existing w
   expect([await pid(primary, 'dashboard'), await pid(primary, 'runner')]).toEqual([dashboard, runner]);
 
   await ok(primary, 'runner', 'stop');
-  expect(await exists(`/proc/${runner}`)).toBe(false);
+  // An exited process stays visible until its parent reaps it.
+  await expect.poll(() => exists(`/proc/${runner}`)).toBe(false);
   expect(await ok(primary, 'ls')).toContain('simulated, runner stopped');
   expect((await dev(primary, 'seed')).stderr).toContain('runner start');
   const [runtime] = await client.get('/api/dashboard/runtimes', DashboardRuntimes);
@@ -182,7 +185,7 @@ test('restarts, repeated seeding, runner control, and re-pairing keep existing w
 
   await ok(primary, 'down');
   await ok(primary, 'down');
-  expect(await exists(`/proc/${dashboard}`)).toBe(false);
+  await expect.poll(() => exists(`/proc/${dashboard}`)).toBe(false);
   expect(await portAvailable(before.port)).toBe(true);
   expect(await ok(other, 'ls')).toMatch(/main +stopped/);
   await ok(primary, 'up');
@@ -192,6 +195,22 @@ test('restarts, repeated seeding, runner control, and re-pairing keep existing w
   expect((await client.get('/api/suites', SuiteList)).map((entry) => entry.title)).toEqual(['Edited by a reviewer']);
   expect(await client.get('/api/dashboard/runs', DashboardRuns)).toMatchObject([{ gradings: 1 }]);
 }, 150_000);
+
+test('an interrupted seed continues its own records', async () => {
+  const interrupted = await connect(other);
+  const post = interrupted.post.bind(interrupted);
+  interrupted.post = (path, schema, body) => (path.endsWith('/submit') ? Promise.reject(new Error('interrupted')) : post(path, schema, body));
+  await expect(seed(interrupted, (await readState(other))!, (state) => writeState(other, state))).rejects.toThrow('interrupted');
+  await ok(other, 'seed');
+  await ok(other, 'seed');
+  const client = await connect(other);
+  expect(await client.get('/api/suites', SuiteList)).toHaveLength(1);
+  const runs = await client.get('/api/dashboard/runs', DashboardRuns);
+  expect(runs).toHaveLength(1);
+  const gradings = await client.get(`/api/configured-runs/${runs[0]!.id}/gradings`, GradingOverview);
+  expect(gradings).toMatchObject([{ graded: 24, total: 24 }]);
+  expect(gradings[0]!.submittedAt).not.toBeNull();
+}, 60_000);
 
 test('--live switches harnesses and catalog together on the same data and never picks up pending work', async () => {
   let client = await connect(primary);
@@ -268,6 +287,19 @@ test('reset restores one environment and leaves its settings and the other workt
     await session;
     expect(await ok(primary, 'ls')).toMatch(/main +simulated /);
   }
+
+  // A user manager that refuses the scope is reported, because the session could then stop the services.
+  const runtimeDirectory = join(directory, 'runtime');
+  await mkdir(join(runtimeDirectory, 'systemd'), { recursive: true });
+  await writeFile(join(runtimeDirectory, 'systemd/private'), '');
+  await writeFile(join(directory, 'bin/systemd-run'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const usual = ambient;
+  ambient = { ...ambient, XDG_RUNTIME_DIR: runtimeDirectory };
+  const degraded = await dev(primary, 'runner', 'restart');
+  ambient = usual;
+  await rm(join(directory, 'bin/systemd-run'));
+  expect(degraded, degraded.stderr).toMatchObject({ code: 0 });
+  expect(degraded.stderr).toContain('Warning: systemd could not give the runner its own scope');
 
   // A copied .env must not give two worktrees one address.
   await ok(other, 'down');
