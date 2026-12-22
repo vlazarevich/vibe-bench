@@ -8,7 +8,7 @@ To self-host the dashboard with Docker Compose or the release archive, follow th
 
 ## Start the dashboard
 
-Use Linux, Node 24.21.0, and pnpm 11.22.0.
+Use Linux x64, the Node version in [`.node-version`](.node-version), and pnpm 11.22.0. Running an installed release has [fewer requirements](docs/architecture.md#platforms).
 
 ```sh
 pnpm install --frozen-lockfile
@@ -65,7 +65,7 @@ Revocation attempts the remote operation, then removes local state regardless of
 
 Open **Suites** to author any of the ten supported task kinds, criteria, rating controls, and repository materials. Incomplete drafts can be saved. Minor saves replace the current revision; a new revision preserves the previous revision in History. Existing runs retain their immutable inputs. Concurrent edits retain local changes after a conflict until the author reloads.
 
-**Runs** is the default dashboard page. Select a suite revision, a paired runtime, and entrants. The revision picker uses the latest save in each revision. Each entrant selects its harness, a runtime-discovered model, and supported effort setting. New runs use all tasks, live execution, and a two-minute per-entrant timeout. Task subsets, fixture execution, custom timeouts, and matrix preview remain available through the API. Run again uses the latest saved content within the selected revision and preserves execution options; fixture repeats display a read-only notice. Later suite edits cannot change execution inputs.
+**Runs** is the default dashboard page. Select a suite revision, a paired runtime, and entrants. The revision picker uses the latest save in each revision. Each entrant selects its harness, a runtime-discovered model, and supported effort setting. New runs use all tasks, live execution, and a two-minute per-entrant timeout. Task subsets, fixture execution, custom timeouts, and matrix preview remain available through the API. [Run again](docs/contracts/configured-runs.md#run-again) uses the latest saved content of the original revision and preserves execution options; fixture repeats display a read-only notice. Later suite edits cannot change a created run.
 
 **Live** invokes actual harnesses. **Fixture** uses deterministic configured-harness subprocesses and remains labeled fixture evidence. Missing tools or known unsupported capabilities produce skips. Execution errors and missing required outputs produce failures with diagnostics. Other attempts continue.
 
@@ -83,7 +83,7 @@ Selections autosave. Saved judgments and shuffled card order survive reloads and
 
 **Results** aggregates submitted grades with UTC date presets, family, class, license, harness, effort, suite, task-type, filters. Pivot by model, suite, or task. Scores normalize to 0–100, average within each category, then weight categories equally. Skips and missing judgments contribute no score; zero grades do. Cells with fewer than 20 grades show low confidence. The dashboard shows live results only; the API keeps fixture and live evidence separate.
 
-Set `ARTIFICIAL_ANALYSIS_API_KEY` on the dashboard for the daily cached Artificial Analysis catalog. Pro metadata provides license, size, context, and modalities when disclosed. The Free endpoint supplies names and creators but omits much of that metadata; unknown values stay unknown. See the [Results contract](docs/contracts/results.md) for matching and size-class derivation. The key never enters runner subprocesses.
+Set `ARTIFICIAL_ANALYSIS_API_KEY` on the dashboard for the daily cached Artificial Analysis catalog. Pro metadata provides license, size, context, and modalities when disclosed. The Free endpoint supplies names and creators but omits much of that metadata; unknown values stay unknown. `VIBE_MODEL_CATALOG_URL` replaces the endpoint, for example with a local simulator. See the [catalog contract](docs/contracts/results.md#model-catalog) for matching, size classes, and simulation. The key never enters runner subprocesses.
 
 ## Recovery and preview prerequisites
 
@@ -92,6 +92,10 @@ The runner saves immutable assignments, preparation, attempt starts, terminal re
 Previews run in the viewer's browser, so the server needs no browser or sandbox software. **Open interactive preview** loads an HTML result into a sandboxed frame at desktop (1280×800), tablet (768×900), or mobile (390×844) size. The page's scripts run, but cannot read dashboard cookies or the parent page, reach the network, submit forms, open windows, or navigate elsewhere. Each opening issues a 30-minute capability link that serves only that result's files. Images and WebM recordings are checked by header on the server and decoded by the browser; anything that cannot be decoded falls back to its download.
 
 Authentication does not establish deployment readiness. Backups, artifact storage, HTTPS, and upload limits need infrastructure verification.
+
+## Diagnose server errors
+
+An unexpected server error returns a generic message and an `X-Request-Id` header. The dashboard writes one JSON line with the same ID to standard error, without messages, URLs, or user content. See [server errors](docs/contracts/server-errors.md).
 
 ## Verify locally
 
@@ -111,7 +115,8 @@ Regenerate the 16, 32, 48, 180, 192, and 512 pixel PNGs and multi-size ICO with
 
 ## Engineering reference
 
-- [Architecture and module ownership](docs/architecture.md)
+- [Architecture, platforms, and module ownership](docs/architecture.md)
+- [Glossary](docs/glossary.md)
 - [Verification guidance](docs/verification.md)
 - [Suite authoring](docs/contracts/suites.md)
 - [Dashboard and runner access](docs/contracts/access.md)
@@ -119,7 +124,8 @@ Regenerate the 16, 32, 48, 180, 192, and 512 pixel PNGs and multi-size ICO with
 - [Blind grading](docs/contracts/blind-grading.md)
 - [Results and model catalog](docs/contracts/results.md)
 - [Runner protocol](docs/contracts/runner-protocol.md)
-- [Result viewing](docs/contracts/artifacts-evaluation.md)
+- [Artifacts and result viewing](docs/contracts/artifacts-evaluation.md)
+- [Server errors](docs/contracts/server-errors.md)
 - [Development workflow](docs/agent-workflow.md)
 - [Dashboard deployment](docs/deployment.md)
 - [Release and installation](docs/releases.md)

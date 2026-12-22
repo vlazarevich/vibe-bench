@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1
 # Vibe bench dashboard. Build: docker build -t vibe-bench .   Run: see deploy/docker/compose.yml.
+# Keep equal to .node-version; tests/toolchain.test.ts checks it.
 ARG NODE_VERSION=24.21.0
 
 FROM node:${NODE_VERSION}-bookworm-slim AS build

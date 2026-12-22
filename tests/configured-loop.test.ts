@@ -98,6 +98,14 @@ test.each([
   expect(states.filter(state=>state.kind==='terminal' && state.outcome.kind==='completed')).toHaveLength(30);
   expect(states.filter(state=>state.kind==='terminal' && state.outcome.kind==='failed')).toHaveLength(3);
   expect(states.filter(state=>state.kind==='terminal' && state.outcome.kind==='skipped')).toHaveLength(3);
+  // INPUT-1: only the three input-bearing kinds publish captures, holding the original bytes for every harness.
+  const captured: Record<string, { path: string; kind: 'text' | 'image' }> = { 'text-editing': { path: 'input.txt', kind: 'text' }, 'image-editing': { path: 'input.png', kind: 'image' }, 'image-understanding': { path: 'input.png', kind: 'image' } };
+  for (const task of tasks) for (const attempt of result.attempts.filter((item) => item.taskId === task.id)) {
+    if (attempt.state.kind !== 'terminal' || attempt.state.outcome.kind !== 'completed') throw new Error('Attempt did not complete');
+    const { result: descriptor, artifacts } = attempt.state.outcome, expected = captured[task.kind];
+    expect(descriptor.inputs?.map((input) => ({ kind: input.kind, sha256: artifacts.find((item) => item.id === input.artifactId)?.sha256 })) ?? [], task.kind)
+      .toEqual(expected ? [{ kind: expected.kind, sha256: createHash('sha256').update(await readFile(join(source, expected.path))).digest('hex') }] : []);
+  }
   for (const state of states) {
     if(state.kind!=='terminal')throw new Error('Attempt did not finish');
     for(const artifact of state.outcome.artifacts){

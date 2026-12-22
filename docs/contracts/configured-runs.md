@@ -1,40 +1,38 @@
 # Configured runs
 
-The executable schemas are `packages/contracts/src/configured-runs.ts`, `task-io.ts`, and `work.ts`. Configured runs are the default dashboard view. Their outcomes do not automatically create grades or blind grading sessions.
+The schemas are `configured-runs.ts`, `task-io.ts`, and `work.ts` in `packages/contracts/src`. The [runner protocol](runner-protocol.md) covers claims, delivery, and recovery. Outcomes never create grades; [blind grading](blind-grading.md) is a separate step.
 
-## Configuration and immutable inputs
+## Creating a run
 
-The dashboard selects a suite revision (its latest saved content), one registered runtime, and one or more entrants. Models must be selected from the runtime-discovered dropdown; custom IDs remain API-only. New dashboard runs select all tasks, use live execution, and default to a 120-second timeout. The API retains subsets, fixture mode, custom timeouts, and matrix preview. Repeats use the latest saved content in the selected revision and preserve execution options, including a visible fixture notice when applicable. Each entrant records its harness, requested model, and supported settings. Full runs select every task. Partial runs select the union of categories and individual tasks, deduplicated in suite order. A run contains at most 1,000 task and entrant combinations.
+- **RUN-1** The dashboard takes a suite revision, one registered runtime, and up to 16 entrants. A revision always means its latest saved content, which must be ready for execution. An entrant has a harness, a model the runtime discovered, and an optional effort setting. An offline or busy runtime queues the run.
+- **RUN-2** New dashboard runs select all tasks, use live execution, and allow 120 seconds per attempt. The API also accepts task and category subsets, fixture execution, other timeouts, undiscovered model IDs, and a matrix preview.
+- **RUN-3** A subset is the union of the chosen tasks and categories, without duplicates, in suite order. A run has at most 1,000 task and entrant combinations.
+- **RUN-4** Creation stores the complete suite content, selected task IDs, entrants, runtime, source, and a digest of them. Nothing changes this snapshot afterwards, including suite edits.
+- **RUN-5** Repeating a creation request ID returns the original result. Reusing it with other content conflicts.
+- **RUN-6** Run numbers are stable and increase. They are labels, not counts, and can have gaps.
 
-Preview and creation use the same matrix calculation. Creation stores the entire suite content, selected task IDs, entrants, source label, and a canonical digest. Later suite edits cannot change that snapshot. Suite revision boundaries still require the author's explicit minor-change or new-revision choice.
+## Run again
 
-Creation accepts a stable request ID. An identical replay returns the original creation result. Changed content under the same request ID conflicts.
+**Run again** opens the new-run dialog filled in from an earlier run. Nothing starts until it is confirmed, and every value the dialog shows can be changed first.
 
-## Outbound worker protocol
+- **AGAIN-1** It selects the same suite and revision, with the **latest saved content of that revision**. Minor saves made since the original run are therefore included. Later revisions are not.
+- **AGAIN-2** It creates a new run with a new snapshot. The original run, its snapshot, and its results stay as they were.
+- **AGAIN-3** It keeps the runtime, entrants, requested models, effort, timeouts, and the live or fixture source. A fixture repeat shows a notice.
+- **AGAIN-4** If the original run covered every task, the repeat covers every task in the latest content, including added ones. If it covered a subset, the repeat keeps those tasks that still exist. Choosing another suite selects all of its tasks.
+- **AGAIN-5** It cannot start while the content is loading, if that content is not ready, if no selected task remains, or if the runtime no longer offers a requested model.
 
-The runtime initiates every request. The worker API exposes pairing enrollment, status, revocation, registration, claims, preparation reports, artifact chunks, and attempt reports. The separate worker listener rejects browser requests. Runtime and assignment IDs establish record membership. Individually revocable runtime credentials authorize every worker request on both listeners. The [access contract](access.md) defines enrollment and dashboard authority.
+## Lifecycle
 
-A runtime claims one whole run and executes its attempts in order. One unfinished assignment prevents that runtime from claiming another run. Execution is sequential, with no slots or advertised capacity. Claims have durable request IDs. Replaying a claim returns the same assignment or idle receipt, even if new work arrived afterward.
+- **RUN-7** Preparation is recorded once, before any attempt. For repository suites it records the exact commit and the parsed manifest with its digest, and every attempt starts from that commit in its own clone. If preparation fails, no attempt starts.
+- **RUN-8** An attempt is queued, assigned, started, or terminal. A terminal outcome is completed, failed, or skipped, and is immutable.
+- **RUN-9** A capability known to be missing before the attempt starts produces a skip with a reason. A denial, process error, timeout, or missing required output produces a failure with diagnostics. Other attempts continue.
+- **RUN-10** Cancelling stops acceptance and keeps accepted outcomes. A finished run cannot be cancelled. Revoking or replacing the runtime's credential abandons its unfinished run in the same way. See [cancellation](runner-protocol.md#interruption-cancellation-and-recovery).
+- **RUN-11** `vibe-runner run` continues with later runs. `vibe-runner run-once` waits for one run, including while the queue is empty, and exits after everything in it is acknowledged.
+- **RUN-12** Attempts are not retried automatically, and there is no retry action for a single attempt.
 
-Preparation is recorded once before attempts start. Repository preparation records the exact commit and parsed `vibe-bench.json` declarations with their canonical digest. Every attempt starts from that commit in a separate workspace. A failed preparation remains a recorded failure.
+## Repository tasks
 
-Attempt states distinguish queued, assigned, started, and terminal work. Terminal outcomes distinguish completed, skipped before execution, and failed. Reports are saved locally before transmission. The server accepts the report and its receipt in one transaction. Identical delivery returns the original receipt. Conflicting reuse of a report ID or replacement of an accepted outcome fails.
-
-An interrupted attempt may already have called a model. The worker retains its identity and diagnostics and never launches it again under that ID. This protocol has no leases, reassignment, or automatic re-execution.
-
-## Runner lifecycle and abandonment
-
-`vibe-runner run` recovers pending reports, refreshes capabilities, waits for assignments, executes attempts sequentially, and continues with later runs. `vibe-runner run-once` waits through an empty queue and exits only after the entire first assigned run and its artifacts have durable acknowledgements.
-
-Credential revocation or replacement marks an unfinished assigned run `abandoned`. Accepted preparation, outcomes, and artifacts remain immutable. Completed runs keep their history. Abandoned assignments reject further reports and no longer block a subsequent claim. Connectivity loss alone never abandons a run. The dashboard displays abandonment alongside saved attempt results.
-
-Pairing or local revocation must refuse while execution owns the selected state directory. Cached status and capability probing remain available during execution. A newer observation never cancels or restarts the current assignment.
-
-## Repository task declarations
-
-Suite materials specify only a repository URL and ref. The repository is maintained outside Vibe bench. Its optional `vibe-bench.json` maps task IDs to input paths, required output declarations, and browser starting context. The `RepositoryManifest` schema defines the format.
-
-The suite editor displays each repository task key when repository materials are selected. Use that key in the manifest's `tasks` object. Each entry has `inputs`, `outputs`, and `browser` fields. For example, replace this task key with the one shown in the editor:
+Suite materials name a repository URL and ref. Its optional `vibe-bench.json` maps task IDs to inputs, required outputs, browser context, and checks. `RepositoryManifest` defines the format. The suite editor shows each task's key.
 
 ```json
 {
@@ -49,36 +47,47 @@ The suite editor displays each repository task key when repository materials are
 }
 ```
 
-Without a manifest entry, text tasks produce `answer.txt`, image generation requests `result.png`, and HTML tasks request `index.html`. Image editing and understanding require declared input images. Coding tasks require repository materials. Browser tasks require a declared starting context. An explicit manifest entry replaces the defaults.
+- **REPO-1** Without an entry, image generation must produce `result.png` and HTML tasks must produce `index.html`. Other tasks have no declared files. An entry replaces these defaults entirely.
+- **REPO-2** Image editing and image understanding are skipped unless they declare an input image. Browser tasks are skipped unless they declare a starting context. Coding tasks need repository materials.
+- **REPO-3** A task's `path` selects a directory inside the checkout. Manifest paths and code diffs are relative to it. Symbolic links, traversal, and Git internals are refused.
+- **REPO-4** `checks` holds up to 20 commands as `{name, command, args}`. They run after a coding attempt within the attempt's timeout value, and the result reports how many exited with status zero. They are left out of the prompt, but the repository is visible to the harness, so they are not secret tests.
+- **REPO-5** A browser context is a local entry file or an HTTP(S) URL. The harness returns a plan of up to 100 navigation, click, fill, text-check, and screenshot steps. The runner executes it in a fresh Chromium context and records video. Requests to other origins are blocked.
 
-Browser context is either a pinned local entry file or a remote HTTP or HTTPS URL. The harness produces a bounded `BrowserPlan` with navigation, click, fill, text-check, and screenshot actions. The runtime executes the plan in a fresh Chromium context and records WebM video. Requests remain on the starting origin. This is a supported subset of browser scenarios, not unrestricted browser automation.
+## Captured inputs
+
+The runner saves a task's original input files so that a reviewer can compare a result with what the entrant was given.
+
+| Task kind | Captured as |
+| --- | --- |
+| Text editing | Text |
+| Image editing | Image |
+| Image understanding | Image |
+| All others | Not captured |
+
+- **INPUT-1** Every file in the task's declared `inputs` is captured, in order, from the attempt's own workspace. Capture happens after the checkout and before the harness starts, so later edits by the harness do not affect it.
+- **INPUT-2** Captured files are published with a completed result under neutral names. Failed and skipped attempts publish none.
+- **INPUT-3** An input image must be a PNG, JPEG, or WebP that Chromium can decode, with at most 40,000,000 pixels. Otherwise the attempt fails before the harness starts. Text input that is not valid UTF-8 is still captured and offered as a download.
+- **INPUT-4** A text-editing task without declared inputs still runs and has nothing captured.
+- **INPUT-5** Captured files count toward the attempt's limits of 32 artifacts and 8,000,000 bytes. If they push a result over the limit, the attempt fails.
+- **INPUT-6** Management shows captured inputs with each result. Grading shows them once above the results when every completed result has identical inputs, and with each result otherwise. See [anonymous output](blind-grading.md#authority-and-anonymous-output).
 
 ## Results and artifacts
 
-The result descriptor records the task's output shape.
-
-| Tasks | Result |
+| Tasks | Required result |
 | --- | --- |
-| Text generation, text editing, image understanding | Final text |
-| Image generation and editing | Image artifact references |
-| Static and interactive HTML | Entry-page artifact and local asset references |
-| Coding bugfix and feature | Patch artifact and added, modified, or deleted file inventory |
-| Browser scenario | WebM recording and screenshot references |
+| Text generation, text editing, image understanding | Final answer, stored as `answer.txt` |
+| Image generation and editing | At least one declared image |
+| Static and interactive HTML | Entry page and the local files it references |
+| Coding bugfix and feature | Patch, changed-file list, and final bytes of changed files |
+| Browser scenario | WebM recording, requested screenshots, and replay steps |
 
-Final answers are separate from diagnostic artifacts. Available raw harness metadata remains diagnostic evidence, without invented usage or cost values. An unavailable capability known before execution produces a skip with a reason. A denial, process error, or missing required output discovered during execution produces a failure. Other attempts continue.
+- **RESULT-1** Every declared output must exist with the declared kind, or the attempt cannot complete.
+- **RESULT-2** Collected results are limited to 30 artifacts and 6,000,000 bytes before captured inputs and diagnostics are added.
+- **RESULT-3** Browser replay adds a JPEG thumbnail for up to the first 20 steps. The recording, trace, screenshots, and declared outputs take priority, so there can be fewer. Targets longer than 500 characters are cut.
+- **RESULT-4** Harness output is kept as diagnostics, separate from the result. Usage and cost are not collected.
 
-Each artifact records its name, kind, media type, byte count, and SHA-256 digest. Artifact bytes arrive beforehand as bounded chunks, and terminal reports carry only metadata; the [runner protocol](runner-protocol.md) defines chunk alignment and replay. The server assembles the chunks and verifies size, digest, and result associations before storing bytes and accepting the outcome atomically. Total artifact bytes per attempt are limited to 8,000,000. Downloads are inert attachments. Management result previews use the strict `ResultPresentation` schema and supplied local URLs. HTML bundles do not start application servers or execute with dashboard authority. They render in a sandboxed frame in the viewer's browser through a short-lived capability link. See the [artifact viewing boundary](artifacts-evaluation.md).
+[Artifacts and result viewing](artifacts-evaluation.md) covers storage, display, and HTML previews.
 
-## Evidence
+## Live and fixture evidence
 
-Fixture runs exercise the same persistence and worker protocol through deterministic subprocesses. Their source label is preserved in the snapshot and dashboard. They do not prove model access. Live runs invoke the selected harness and requested model without substituting another model. Verification records these two evidence categories separately.
-
-## Dashboard and runtime evidence
-
-Dashboard run numbers are stable, increasing labels. Cards expose requested entrants, observed progress, task checks and grading counts. Offline and busy runtimes can queue runs. Cancel atomically stops server acceptance while preserving previously accepted outcomes; disconnected process termination waits for a heartbeat. Run again creates a fresh request from the immutable original snapshot.
-
-Task `path` selects a contained directory beneath the pinned repository checkout; symlinks, traversal and Git internals are rejected. Manifest input/output paths are relative to that directory. The editor exposes each task’s manifest key in task details. Code diffs use paths relative to this working directory.
-
-An optional manifest `checks` array contains `{name, command, args}` (at most 20). Coding collection executes these commands under the remaining check deadline and reports the number whose exit status is zero. Commands are omitted from the model prompt, but the repository itself is visible, so these are verification commands, not secret hidden tests. Test-case-level totals are not inferred from stdout.
-
-Original text-editing and image input files are captured before the adapter runs and published with the result. Browser scenarios collect bounded JPEG thumbnails for up to the first 20 actions, with action/target/URL metadata. Mandatory screenshots, the full WebM and trace take priority within the bundle budget; optional thumbnails may be fewer. Long target labels are truncated to 500 characters. Diagnostics remain separate from primary result evidence.
+A live run starts the real harness with the requested model. A fixture run uses the same storage and protocol with a deterministic subprocess and makes no model calls. The source is part of the snapshot and is labeled in the dashboard. Fixture results do not prove model access.

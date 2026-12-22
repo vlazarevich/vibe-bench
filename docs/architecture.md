@@ -1,94 +1,121 @@
 # Architecture
 
-Vibe bench authors immutable suite versions, executes configured matrices, and grades results anonymously. React and Vite build the dashboard. Fastify serves the dashboard and worker APIs. PostgreSQL 18 stores execution snapshots, outcomes, artifacts, and grading sessions. The standalone `vibe-runner` initiates all execution traffic. The dashboard defaults to configured Runs.
-
-The application, PostgreSQL, and runner require Linux. CI uses GitHub-hosted Linux x64 runners.
+Vibe bench authors versioned suites, runs their tasks against configured entrants, and grades the results anonymously. A dashboard process serves the web app and the APIs. PostgreSQL 18 holds all dashboard state. A separate `vibe-runner` executes the work on another machine or the same one, and initiates every connection.
 
 ```mermaid
 flowchart LR
   Browser[React dashboard and grading] --> Server[Fastify]
   Server --> DB[(PostgreSQL 18)]
+  Server -->|optional metadata| Catalog[Model catalog endpoint]
   Runner[vibe-runner] -->|pair, claim, report| Server
   Runner --> Harness[Codex, Claude, OpenCode]
   Runner --> Journal[Private durable state]
 ```
 
-## Implemented ownership
+This page explains where code lives and why the system is shaped this way. Observable behavior is defined in the [contracts](#contracts).
 
-| Path                                                                                 | Responsibility                                                                  |
-| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
-| `packages/contracts/src/suites.ts`                                                   | Suite content, draft readiness, ratings, authoring schemas                      |
-| `packages/contracts/src/access.ts`                                                   | Pairing enrollment, credentials, private configuration                          |
-| `packages/contracts/src/runtime.ts`                                                  | Tool discovery observations and receipts without capacity                       |
-| `packages/contracts/src/configured-runs.ts`, `work.ts`, `task-io.ts`                 | Immutable run inputs, lifecycle, assignments, outcomes, repository declarations |
-| `packages/contracts/src/blind-grading.ts`                                            | Anonymous navigation, result cards, criterion judgments                         |
-| `apps/server/src/features/suites.ts`                                                 | Immutable execution content, revision replacement, exact-base saves             |
-| `apps/server/src/features/access.ts`                                                 | Browser sessions, single-use enrollment, revocation, abandonment                |
-| `apps/server/src/features/runtimes.ts`                                               | Immutable observations, sequence ordering, stable receipts                      |
-| `apps/server/src/features/configured-runs.ts`                                        | Matrix creation, claims, preparation, outcomes, artifacts                       |
-| `apps/server/src/features/blind-grading.ts`                                          | Immutable mappings, cell judgments, scoped authority                            |
-| `apps/server/src/app.ts`, `worker-routes.ts`                                         | HTTP validation, dashboard and runtime authority, cookies, Origin policy        |
-| `apps/server/src/db.ts`                                                              | Pool and ordered transactional migrations                                       |
-| `apps/runner/src/cli.ts`, `configuration.ts`                                         | Commander interface, pairing, cached status, private state                      |
-| `apps/runner/src/onboarding.ts`                                                      | Shared executable resolution, bounded discovery, acknowledged capabilities      |
-| `apps/runner/src/execution.ts`                                                       | Sequential configured execution and durable report recovery                     |
-| `apps/runner/src/materials.ts`, `adapters.ts`, `artifacts.ts`, `browser-scenario.ts` | Attempt checkout, harness protocols, collection, browser recording              |
-| `apps/runner/src/spool.ts`, `processes/`                                             | Flushed atomic writes, bounded subprocess lifetime and Linux process groups     |
-| `apps/web/src/`                                                                      | Runs, suite editor, runtime pairing, grading, result viewers, Results pivots    |
-| `apps/web/src/design-system/`                                                        | Supplied design tokens, reusable components, local fonts and icon assets        |
-| `packages/contracts/src/dashboard.ts`, `model-catalog.ts`, `results.ts`              | Dashboard projections, catalog metadata and aggregation inputs                  |
-| `apps/server/src/features/results.ts`, `model-catalog.ts`                            | Submitted-grade queries and cached Artificial Analysis enrichment               |
-| `scripts/serve.ts`, `dashboard-config.ts`, `local-lock.ts`                          | Dashboard lifecycle, process settings, embedded state lock                      |
-| `scripts/build-server.mjs`, `migrate.ts`                                             | Bundled dashboard process with migrations; external database migration          |
-| `scripts/build-dashboard.mjs`, `install-dashboard.sh`, `Dockerfile`, `deploy/`        | Self-hosted archive, installer, container image, compose, Caddy, and systemd unit |
-| `scripts/local-database.ts`, `database-worker.ts`                                    | Database owner lifetime and shutdown                                            |
+## Decisions
 
-Feature queries stay with the owner of their invariants. Schemas validate external boundaries and derive application types. Framework objects and SQL rows stay in their modules. Browser code imports explicit management or anonymous schemas. `pnpm boundaries` enforces application ownership.
+**One TypeScript repository.** The web app, server, runner, and wire schemas change together and are tested together. Zod schemas in `packages/contracts` validate external data and supply the types on both sides of each boundary.
 
-## Dashboard lifecycle and persistence
+**A static web app and an explicit HTTP API.** Browsers and runners are both API clients. React and Vite build static files that Fastify serves with the API as one deployment. The dashboard needs no server rendering, and runner requests can be tested without the web app.
 
-`pnpm local` builds assets, starts pinned embedded PostgreSQL 18, and serves Fastify on loopback. It creates no fixture runs or runner connection files. Dashboard data lives under `.local/` or `VIBE_LOCAL_ROOT`. Tests allocate separate directories and ports.
+**Features own their rules, SQL, and tests.** There are no generic service or repository layers. A behavior change usually stays inside one feature module, and `pnpm boundaries` rejects imports that cross application ownership.
 
-`pnpm build` also bundles `scripts/serve.ts`, `migrate.ts`, and the database worker into `dist/server` with a copy of `db/migrations`. The bundle locates web assets, migrations, and the worker relative to itself. `DATABASE_URL` or `POSTGRES_URL` selects an external database: the process starts no embedded PostgreSQL, writes no local state, and takes no lock, so multiple dashboard processes can share the database. Release packaging reuses that bundle: `build-dashboard.mjs` adds web assets and a flat production `node_modules` installed from the lockfile, and the `Dockerfile` does the same in its final stage. The [deployment guide](deployment.md) covers operating them. `VIBE_HOST` selects the listener address. A non-loopback dashboard listener requires `VIBE_APP_PASSWORD`, because the Host and Origin policy defends browsers against DNS rebinding and cross-site requests, not scripted network clients. Remote browsers also require `VIBE_PUBLIC_URL`. Result previews run in the viewer’s browser; the server needs no browser driver.
+**Runners connect outbound.** A runner needs no inbound port, so it works behind NAT and on a laptop. The cost is polling latency. Harness logins and provider credentials stay on the runner's machine.
 
-An abstract Unix socket keyed by the canonical state path excludes concurrent dashboard owners. The lock remains until shutdown completes and is released on process death. A dedicated worker owns PostgreSQL, verifies its SQL connection before readiness, and shuts down on owner-pipe closure. Startup and shutdown timeouts terminate its process group. Early shutdown handlers cover interruption during database startup. Saved files remain intact; incomplete first initialization is not automatically repaired.
+**Delivery is retried; acceptance happens once.** Runners save work locally before sending it, and the server stores each effect with its receipt in one transaction. This prevents duplicate results. It cannot guarantee that an interrupted model call ran exactly once, so an uncertain attempt is reported as interrupted and never relaunched.
 
-Suite minor edits replace the current revision in authoring and History. Internal saves append immutable definitions and move the current pointer with an exact base content ID, preserving already-pinned execution inputs. Configured runs pin saved suite content and entrants before assigning work. The server derives progress from immutable preparation and attempt records, plus durable abandonment records. Migrations remove legacy pairwise tables while preserving the shared immutability function and configured history.
+**PostgreSQL is the only server-side store.** Grading, execution, and results need related writes to commit together, and several dashboard processes can share one database. PostgreSQL also provides the locks and immutability triggers that protect history.
 
-## Vercel hosting
+**Artifact bytes live in PostgreSQL.** An accepted outcome and its files commit in one transaction, one database backup covers everything, and every deployment option works without configuring object storage. The cost is a larger database and whole files in memory, bounded by an 8,000,000-byte limit per attempt.
 
-`scripts/build-vercel.mjs` packages `vercel-handler.ts`, web assets and migrations into the Build Output API tree selected by `vercel.json`. `vercel-config.ts` requires an external database, a password and an HTTPS origin; Vercel production and deployment domains supply the default origin. The function shares cold initialization, retries failed startup and forwards original HTTP streams through the existing app without a listener or local state. Persistent authority and preview grants stay in PostgreSQL. See the [Vercel deployment guide](vercel.md).
+**Embedded PostgreSQL is the default.** Without `DATABASE_URL`, the dashboard runs a pinned PostgreSQL 18 package that it owns. Development, tests, and small single-host installations then use the real database engine with nothing to install and no Docker. Tests use the same package with separate directories and ports. Installations that need several dashboard processes, or a host without local disk, use an external database.
 
-## Pairing and capabilities
+**Submitted HTML runs in the viewer's browser.** The server never executes or renders results. A sandboxed frame with an opaque origin isolates them from the dashboard.
 
-`vibe-runner pair TOKEN` replaces existing authority, discovers tools, enrolls, and uploads capabilities. Pairing succeeds only after acknowledgement. A single-use 15-minute token binds one runtime identity. The private pairing exchange survives lost-response retries. Credential replacement and revocation abandon unfinished assignments, preserve accepted outcomes, and leave completed history intact. Connectivity loss alone preserves assignments.
+## Platforms
 
-The runner uses a private standard state directory or global `--state-dir`. It loads no runner `.env` or executable/state/slots overrides. Discovery and execution resolve the same tools on `PATH`. Harness login directories, provider authentication, proxies, certificates, and SSH-agent settings retain normal operating-system behavior. Dashboard credentials and raw authentication output remain outside task workspaces and child environments.
+Running a component and building it have different requirements.
 
-Status reads the last acknowledged capability snapshot and checks authority without discovery. Probe can refresh capabilities during execution without restarting it. Monotonic observation sequences recover the dashboard sequence floor when local state was erased. Older deliveries cannot replace newer observations. Pairing and revocation refuse while execution owns state.
+| Component | To run | To build or develop |
+| --- | --- | --- |
+| Published `vibe-runner` | Linux x64 with glibc 2.28 or newer. No Node. | Linux x64 with glibc and the exact Node in `.node-version`, which the executable embeds |
+| Runner from a source checkout | Linux x64 or arm64 with the development toolchain. CI covers x64 only. | Same |
+| Dashboard archive | Linux x64 with glibc and any Node 24 | Linux x64 and the development toolchain |
+| Dashboard container | Docker on Linux | Docker; the image pins Node itself |
+| Vercel function | Vercel's Node 24 runtime and an external database | Any host that runs the development toolchain |
 
-## Configured execution
+The development toolchain is the Node version in `.node-version` and the pnpm version in `package.json`. CI reads the same file, and a test keeps the `Dockerfile` equal to it. The `engines` range in `package.json` stays at any Node 24 because it also describes installed dashboards.
 
-One runtime claims an entire run and executes attempts sequentially. It saves assignments, preparation, starts, terminal outcomes, and artifacts before transport. Artifact bytes upload as aligned chunks staged in `artifact_chunks`; the terminal report carries metadata only, and its acceptance assembles and verifies the bytes. Every worker request fits a 4.1 MB body limit. Delivery validates receipt identities and replays stable IDs. A started attempt with no durable outcome is uncertain and never executes again under its old ID. Recovery records interruption truthfully.
+## Ownership
 
-`run` recovers pending delivery, refreshes capabilities, waits for assignments, and continues across runs. `run-once` waits through an empty queue and exits only after the entire first run is acknowledged. Every attempt owns an independent workspace, diagnostic directory, and browser context. The process module stops Linux descendant groups after completion, timeout, and handled interruption.
+| Path | Responsibility |
+| --- | --- |
+| `packages/contracts/src/suites.ts` | Suite content, draft readiness, ratings, authoring schemas |
+| `packages/contracts/src/access.ts` | Pairing enrollment, credentials, private configuration |
+| `packages/contracts/src/runtime.ts` | Tool discovery observations and receipts |
+| `packages/contracts/src/configured-runs.ts`, `work.ts`, `task-io.ts` | Run inputs, lifecycle, assignments, outcomes, repository declarations |
+| `packages/contracts/src/blind-grading.ts` | Anonymous navigation, result cards, criterion judgments |
+| `packages/contracts/src/artifact-viewer.ts` | Result presentations and preview grants |
+| `packages/contracts/src/dashboard.ts`, `model-catalog.ts`, `results.ts` | Dashboard projections, catalog metadata, aggregation |
+| `apps/server/src/app.ts`, `worker-app.ts`, `worker-routes.ts` | HTTP routes, dashboard and runtime authority, cookies, Origin policy |
+| `apps/server/src/http-errors.ts`, `diagnostics.ts` | Request validation, error responses, sanitized failure logs |
+| `apps/server/src/db.ts` | Connection pool and ordered transactional migrations |
+| `apps/server/src/features/suites.ts` | Immutable suite content, revisions, exact-base saves |
+| `apps/server/src/features/access.ts` | Browser sessions, enrollment, revocation, login throttling |
+| `apps/server/src/features/runtimes.ts` | Capability observations, sequence ordering, receipts |
+| `apps/server/src/features/configured-runs.ts` | Matrix creation, claims, preparation, outcomes, artifact storage |
+| `apps/server/src/features/blind-grading.ts`, `grading-viewer-routes.ts` | Session mappings, judgments, anonymous result access |
+| `apps/server/src/features/artifact-viewer.ts`, `artifact-viewer-routes.ts`, `media-headers.ts` | Result projection, management result routes, media header checks |
+| `apps/server/src/features/html-preview.ts` | Preview grants, bundle file resolution, sandbox policy |
+| `apps/server/src/features/results.ts`, `model-catalog.ts` | Submitted-grade queries, cached model metadata |
+| `apps/runner/src/cli.ts`, `configuration.ts`, `onboarding.ts` | Commands, pairing, private state, tool discovery |
+| `apps/runner/src/execution.ts`, `spool.ts` | Sequential execution, durable reports, recovery |
+| `apps/runner/src/materials.ts`, `adapters.ts`, `artifacts.ts`, `browser-scenario.ts` | Checkouts, harness protocols, input capture, collection, browser recording |
+| `apps/runner/src/processes/` | Subprocess lifetime and Linux process groups |
+| `apps/web/src/` | Runs, suites, runtimes, grading, result viewers, Results |
+| `apps/web/src/design-system/` | Design tokens, shared components, local fonts and icons |
+| `scripts/serve.ts`, `dashboard-config.ts`, `local-lock.ts` | Dashboard lifecycle, process settings, state lock |
+| `scripts/local-database.ts`, `database-worker.ts` | Embedded PostgreSQL lifetime |
+| `scripts/vercel-handler.ts`, `vercel-config.ts`, `build-vercel.mjs` | Vercel function |
+| `scripts/build-*.mjs`, `install-*.sh`, `Dockerfile`, `deploy/` | Builds, installers, container, compose, Caddy, and systemd files |
 
-The optional worker-only listener shares authority and database lifecycle, rejects browser requests, and exposes no dashboard API. HTTPS termination and remote routing belong to deployment configuration. The [configured-run contract](contracts/configured-runs.md) defines lifecycle and artifact shapes; [access](contracts/access.md) defines pairing and revocation.
+Framework objects and database rows stay in their owning modules. Browser code imports only the management or anonymous schemas it needs.
 
-## Result viewing
+## Data rules
 
-`packages/contracts/src/artifact-viewer.ts` owns strict supplied-URL result presentations and preview grants. `apps/server/src/features/artifact-viewer.ts` projects primary and declared result files and validates text bytes; `media-headers.ts` checks image and WebM headers without decoding. Storage reads remain in `configured-runs.ts`. `artifact-viewer-routes.ts` owns management route validation.
+- Suite content, run snapshots, assignments, preparations, starts, outcomes, artifacts, and submitted gradings are immutable. Database triggers enforce this for stored records.
+- A run copies everything it executes. Later suite edits create new content and never change a run.
+- Requested settings and observed values are stored separately. A model is never silently substituted.
+- Operations that can be repeated carry a request or report ID. The same content returns the first result; different content conflicts.
+- Missing data stays missing. An ungraded or skipped judgment is not a zero.
 
-`html-preview.ts` owns preview grants stored in `preview_grants`, exact bundle file resolution, and the sandbox policy for `/preview/` responses. No browser runs on the server; `apps/web/src/html-result-preview.tsx` frames the bundle in a sandboxed iframe. `apps/web/src/result-viewer.tsx` renders the same presentation for any authorized caller. Run management loads a result only when its viewer is expanded. Grading and blind session authority belong to their existing owners.
+## Dashboard process
 
-## Configured-run grading
+`pnpm local` builds the web app and runs `scripts/serve.ts` from source. `pnpm build` bundles that entry point, the migration command, and the database worker into `dist/server`, with paths resolved relative to the bundle. The release archive and container image package the same bundle.
 
-The grading feature reads immutable configured-run inputs and outcomes. It stores one immutable session mapping and one mutable row per completed card and assigned criterion. Each cell has its own version and transaction lock. Session authority uses its own grading cookie. Runs opens the grading overview; shared invitations bypass dashboard management. Active grading mounts only scoped task/result reads.
+In embedded mode, an abstract Unix socket keyed by the canonical state path prevents two dashboards from owning the same state. A worker process owns PostgreSQL and shuts it down when the dashboard exits or dies. A first initialization that was interrupted is not repaired automatically. With an external database the process keeps no local state and takes no lock.
 
-The [blind-grading contract](contracts/blind-grading.md) defines task-sized reads, pinned criterion snapshots, stable card order, exact retries, and anonymous artifact access. Execution failures and skips remain visible with neutral status. Submitting freezes partial or complete judgments and reveals entrants; independent named gradings feed the Results aggregates.
+Startup applies migrations under a PostgreSQL advisory lock, so concurrent processes apply each one once.
 
-`grading-viewer-routes.ts` authorizes an existing session/card mapping before calling the shared result projection. Public file URLs use immutable outcome ordinals and neutral labels. The adapter changes no mapping or judgment storage. Both management and grading use the same bounded HTML preview service.
+The Vercel function runs the same application without a listener. Concurrent cold requests share one initialization, and a failed one is retried by a later request.
 
-## Installation access
+## Runner process
 
-`packages/contracts/src/access.ts` owns enrollment and saved runtime configuration. `features/access.ts` owns dashboard sessions, password generations, login throttling, runtime enrollment, and revocation. `worker-routes.ts` applies the same runtime authority on both listeners. `apps/web/src/access.tsx` gates the dashboard, and `runtimes.tsx` owns enrollment and credential management. See the [access contract](contracts/access.md).
+The runner keeps credentials and a journal of assignments, reports, and artifacts in a private state directory. It saves each step before sending it, and recovers from that journal after a restart. Every attempt has its own checkout, diagnostics directory, and browser context. Subprocesses run in their own Linux process groups so that descendants stop with them. Attempts run one at a time.
+
+The runner is not a sandbox. A harness can do whatever its own permissions allow on that machine.
+
+## Contracts
+
+- [Suite authoring](contracts/suites.md)
+- [Access and pairing](contracts/access.md)
+- [Configured runs](contracts/configured-runs.md)
+- [Runner protocol](contracts/runner-protocol.md)
+- [Artifacts and result viewing](contracts/artifacts-evaluation.md)
+- [Blind grading](contracts/blind-grading.md)
+- [Results and model catalog](contracts/results.md)
+- [Server errors](contracts/server-errors.md)
+
+Terms are defined in the [glossary](glossary.md).

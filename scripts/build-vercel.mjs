@@ -15,7 +15,7 @@ export async function buildVercel({ output = join(root, '.vercel/output'), web =
   await mkdir(functionRoot, { recursive: true });
   await build({
     entryPoints: [join(root, 'scripts/vercel-handler.ts')], outfile: join(functionRoot, 'index.mjs'),
-    bundle: true, platform: 'node', format: 'esm', target: 'node24',
+    bundle: true, platform: 'node', format: 'esm', target: 'node24', keepNames: true,
     define: { __VIBE_BUNDLED__: 'true' }, external: ['pg-native'],
     banner: { js: "import { createRequire as __vibeCreateRequire } from 'node:module'; const require = __vibeCreateRequire(import.meta.url);" },
     logLevel: 'warning',

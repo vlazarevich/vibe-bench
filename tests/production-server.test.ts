@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { createServer } from 'node:http';
 import { access, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
@@ -27,7 +28,7 @@ beforeAll(async () => {
 afterAll(async () => { await database?.stop(); });
 
 const env = (extra: Record<string, string>) => {
-  const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(VIBE_|DATABASE_URL$|POSTGRES_URL$)/.test(name)));
+  const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(VIBE_|DATABASE_URL$|POSTGRES_URL$|ARTIFICIAL_ANALYSIS_API_KEY$)/.test(name)));
   return { ...inherited, ...extra };
 };
 
@@ -150,3 +151,40 @@ test('blank optional settings, as compose passes them, count as unset', async ()
     expect(await (await fetch(`${dashboard.origin}/api/access/session`)).json()).toMatchObject({ passwordRequired: false });
   } finally { expect(await stop(dashboard.child)).toBe(0); }
 }, 120_000);
+
+test('CAT-1: a simulated catalog endpoint serves the whole application, and its failures are logged by request ID', async () => {
+  const requests: { path: string; key: unknown }[] = [];
+  const simulator = createServer((request, response) => {
+    requests.push({ path: request.url ?? '', key: request.headers['x-api-key'] });
+    if (!request.url?.startsWith('/catalog/models/free')) { response.writeHead(403).end('{}'); return; }
+    response.end(JSON.stringify({ tier: 'free', pagination: { page: 1, total_pages: 1, has_more: false },
+      data: [{ id: 'simulated', slug: 'simulated', name: 'Simulated model', model_creator: { name: 'Simulator' } }] }));
+  });
+  await new Promise<void>((done) => simulator.listen(0, '127.0.0.1', done));
+  const address = simulator.address();
+  if (!address || typeof address === 'string') throw new Error('Simulator did not bind');
+  const url = await freshDatabase('simulated_catalog');
+  const dashboard = await launch({ DATABASE_URL: url, ARTIFICIAL_ANALYSIS_API_KEY: 'simulator-key', VIBE_MODEL_CATALOG_URL: ` http://127.0.0.1:${address.port}/catalog/models/ ` });
+  try {
+    expect(await (await fetch(`${dashboard.origin}/api/model-catalog`)).json()).toMatchObject({ status: 'ready', tier: 'free', models: [{ id: 'simulated', family: 'Simulator' }] });
+    expect(requests).toEqual([
+      { path: '/catalog/models?page=1', key: 'simulator-key' },
+      { path: '/catalog/models/free?page=1', key: 'simulator-key' },
+    ]);
+    const client = new pg.Client({ connectionString: url });
+    await client.connect();
+    try { await client.query('ALTER TABLE model_catalog RENAME TO model_catalog_away'); } finally { await client.end(); }
+    const failed = await fetch(`${dashboard.origin}/api/model-catalog`);
+    expect(failed.status).toBe(500);
+    const line = dashboard.output().split('\n').find((entry) => entry.includes('request_failed'));
+    const record = JSON.parse(line ?? 'null');
+    expect(record).toMatchObject({ requestId: failed.headers.get('x-request-id'), route: '/api/model-catalog', error: { type: 'DatabaseError', code: '42P01' } });
+    expect(record.error.frames.join()).toContain('serve.mjs:');
+    expect(line).not.toContain('simulator-key');
+    expect(line).not.toContain(root);
+  } finally {
+    expect(await stop(dashboard.child)).toBe(0);
+    await new Promise((done) => simulator.close(done));
+  }
+  await expect(launch({ DATABASE_URL: url, VIBE_MODEL_CATALOG_URL: 'http://user:hidden@127.0.0.1/models' })).rejects.toThrow(/without credentials/);
+}, 180_000);

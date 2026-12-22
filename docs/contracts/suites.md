@@ -22,7 +22,7 @@ Content stores a schema version and SHA-256 digest of canonical JSON containing 
 
 The `rating-control-v1` conversion maps integer stars 1 through 5 to 20, 40, 60, 80, and 100. Integer slider values 0 through 100 map directly to that grade. Legacy slider-10 values map to ten times the selection. Thumbs down maps to 0 and thumbs up to 100. The absence of a selection is ungraded.
 
-The editor previews each conversion. Ranking rules remain API-only written guidance; the editor does not expose them. There is no aggregation formula or persisted rubric judgment in this feature.
+The editor previews each conversion. Ranking rules remain API-only written guidance; the editor does not expose them. [Blind grading](blind-grading.md) stores judgments and [Results](results.md) aggregates them.
 
 ## HTTP operations
 
@@ -35,11 +35,11 @@ The editor previews each conversion. Ranking rules remain API-only written guida
 | `GET /api/suites/:id/history` | Latest saved definition per revision, newest revision first |
 | `GET /api/suites/:id/contents/:contentId` | Exact saved content belonging to that suite |
 
-Malformed requests return 400 with field issues. Unknown suites or versions return 404. Every authoring mutation requires the local Host and matching Origin. This is the existing local application boundary, without hosted user accounts.
+Malformed requests return 400 with field issues. Unknown suites or versions return 404. Authoring follows the [dashboard authority](access.md#dashboard-authority) rules: the shared password when one is set, the accepted Host, and a matching Origin. There are no user accounts.
 
 ## Pinned execution
 
-Configured Runs select an exact saved content version and one or more tasks. The server stores the complete suite definition, evaluation configuration, selected task IDs, entrants, and a canonical digest before issuing assignments. Later suite edits cannot alter that snapshot. The runner executes dashboard assignments without task export files or runner-specific environment configuration. See [configured runs](configured-runs.md).
+Configured Runs select an exact saved content version and one or more tasks. The server stores the complete suite definition, evaluation configuration, selected task IDs, entrants, and a canonical digest before issuing assignments. Later suite edits cannot alter that snapshot. [Run again](configured-runs.md#run-again) reads the revision's latest content for a new run. The runner executes dashboard assignments without task export files or runner-specific environment configuration. See [configured runs](configured-runs.md).
 
 ## Designed authoring interface
 

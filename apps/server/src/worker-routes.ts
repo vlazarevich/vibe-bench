@@ -16,18 +16,19 @@ import { registerRuntime, touchRuntime } from './features/runtimes.ts';
 import { claimRun, acceptPreparation, acceptAttemptReport, acceptArtifactChunk } from './features/configured-runs.ts';
 import { authenticateRuntime, redeemEnrollment, revokeRuntime, Unauthorized } from './features/access.ts';
 import { UnsupportedProtocol } from './errors.ts';
+import { parseRequest } from './http-errors.ts';
 
 /** Work bodies name their protocol; an older runner gets an explicit upgrade error instead of a schema failure. */
 function work<T>(schema: z.ZodType<T>, body: unknown): T {
   const declared = z.object({ protocol: z.number() }).safeParse(body);
   if (declared.success && declared.data.protocol !== WORK_PROTOCOL) throw new UnsupportedProtocol();
-  return schema.parse(body);
+  return parseRequest(schema, body);
 }
 
 export function registerWorkerRoutes(app: FastifyInstance, pool: pg.Pool) {
   app.post('/api/worker/heartbeat', async (request) => {
     const runtimeId = await authenticateRuntime(pool, request.headers.authorization);
-    const { runId } = z.object({ runId: ConfiguredRunId.optional() }).strict().parse(request.body);
+    const { runId } = parseRequest(z.object({ runId: ConfiguredRunId.optional() }).strict(), request.body);
     await touchRuntime(pool, runtimeId);
     const cancelled = runId
       ? !!(
@@ -52,11 +53,11 @@ export function registerWorkerRoutes(app: FastifyInstance, pool: pg.Pool) {
     return revokeRuntime(pool, runtimeId, request.headers.authorization);
   });
   app.post('/api/worker/enrollments', async (request) =>
-    redeemEnrollment(pool, EnrollmentExchange.parse(request.body)),
+    redeemEnrollment(pool, parseRequest(EnrollmentExchange, request.body)),
   );
   app.post('/api/worker/registrations', async (request) => {
     const runtimeId = await authenticateRuntime(pool, request.headers.authorization);
-    const input = RuntimeRegistration.parse(request.body);
+    const input = parseRequest(RuntimeRegistration, request.body);
     if (input.runtimeId !== runtimeId) throw new Unauthorized();
     return registerRuntime(pool, input, request.headers.authorization);
   });

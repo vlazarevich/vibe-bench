@@ -89,5 +89,6 @@ The service reads `/opt/vibe-bench/.env`, the same file the installer created an
 | `VIBE_HOST`, `VIBE_PORT` | Listener address and port. `::1` binds IPv6 loopback, but browsers then need `VIBE_PUBLIC_URL`. |
 | `VIBE_WORKER_HOST`, `VIBE_WORKER_PORT` | Optional worker-only listener. |
 | `ARTIFICIAL_ANALYSIS_API_KEY` | Optional model catalog enrichment. |
+| `VIBE_MODEL_CATALOG_URL` | Optional catalog endpoint replacing Artificial Analysis. It receives the API key. See the [catalog contract](contracts/results.md#model-catalog). |
 
 `GET /api/health` returns 200 once the database and listener are ready, under any `Host`, for container and load-balancer probes.

@@ -145,6 +145,9 @@ test('failed cold initialization returns a sanitized error and retries successfu
   expect(await failed.json()).toEqual({ error: 'Dashboard unavailable' });
   expect(broken.output()).not.toContain('sensitive');
   expect(broken.output()).not.toContain('secret');
+  expect(failed.headers.get('x-request-id')).toMatch(/^[0-9a-f-]{36}$/);
+  expect(broken.output()).toContain(`"requestId":"${failed.headers.get('x-request-id')}"`);
+  expect(broken.output()).toContain('ECONNREFUSED');
   const updated = once(broken.child, 'message');
   broken.child.send({ POSTGRES_URL: database.url });
   await updated;

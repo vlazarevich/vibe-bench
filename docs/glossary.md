@@ -1,24 +1,21 @@
-# Domain terminology
-
-These names describe the engineering model. Executable schemas become authoritative as the corresponding code is implemented.
+# Glossary
 
 | Term | Meaning |
 | --- | --- |
-| Suite | A named collection of task definitions and evaluation configuration |
-| Suite revision | A user-designated version label |
-| Content version | An immutable stored suite definition beneath a revision |
-| Task | Prompt, inputs, execution limits, expected outputs, and evaluation configuration |
-| Entrant | The harness, model, settings, permissions, and available version information being evaluated |
-| Runtime | A machine with installed tools and execution capacity |
-| Run | Execution against an immutable snapshot of selected inputs and settings |
-| Attempt slot | A run/task/entrant combination grouping its attempts |
-| Attempt | One execution, with a new identity for a retry or re-execution |
-| Assignment | A runtime's authority to execute and report an attempt |
-| Result | The task-declared artifacts produced by an attempt |
-| Manifest | Metadata identifying an attempt's collected objects |
-| Execution statistics | Observations with units and reported, estimated, or unavailable provenance |
-| Evaluation session | One review context with persistent presentation mappings |
-| Judgment | A saved human selection associated with a result and criterion |
-| Grade | The numeric representation of a judgment under its saved configuration |
-
-Product choices such as attempt inclusion, grade conversion, and aggregation come from the current requirements and must be encoded in the relevant implementation and tests.
+| Suite | A named collection of categories, tasks, criteria, and materials configuration |
+| Revision | A version label the author chooses when saving. A minor save keeps the label; a revision save increments it |
+| Content version | One immutable saved suite definition. A revision can have several; the dashboard shows the latest |
+| Task | A prompt with a kind, assigned criteria, and an optional repository directory |
+| Materials | The repository and ref a suite's tasks use, if any |
+| Entrant | The harness, requested model, and settings being evaluated |
+| Runtime | A paired machine running `vibe-runner` |
+| Run | Execution of selected tasks by selected entrants from one immutable snapshot |
+| Attempt | One execution of a task by an entrant within a run |
+| Assignment | A runtime's authority to execute and report one run |
+| Preparation | The recorded repository commit and manifest used by every attempt in a run |
+| Outcome | An attempt's accepted terminal report: completed, failed, or skipped |
+| Artifact | A file published with an outcome, either result content or diagnostics |
+| Captured input | A task's original input file, saved before the harness runs and published with the result |
+| Grading session | One reviewer's anonymous view of a run's results, with fixed card order |
+| Judgment | A saved selection for one result and one criterion |
+| Grade | The 0–100 value derived from a judgment |

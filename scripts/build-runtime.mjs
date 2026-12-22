@@ -15,7 +15,9 @@ export async function buildRuntime({ version, entry = join(root, 'apps/runner/sr
   if (process.platform !== 'linux' || process.arch !== 'x64' || !process.report.getReport().header.glibcVersionRuntime) {
     throw new Error('Runtime builds support Linux x64 glibc only');
   }
-  if (process.versions.node !== '24.21.0') throw new Error('Build the runtime with Node 24.21.0');
+  // The executable embeds the Node that builds it.
+  const pinned = (await readFile(join(root, '.node-version'), 'utf8')).trim();
+  if (process.versions.node !== pinned) throw new Error(`Build the runtime with Node ${pinned}`);
   if (!/^v\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(version)) throw new Error('Version must be a v-prefixed release version');
   output = resolve(output);
   const staging = join(output, 'staging');

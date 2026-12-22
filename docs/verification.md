@@ -1,14 +1,18 @@
 # Verify implemented behavior
 
-Run `pnpm install --frozen-lockfile`, then `pnpm exec playwright install chromium`, then `pnpm check`, `pnpm build:runtime`, and `pnpm test:binary`. The complete checks require Node 24.21.0 and pnpm 11.22.0. PostgreSQL 18 starts from the pinned embedded binary package. No model credentials or Docker daemon are required.
+Run `pnpm install --frozen-lockfile`, then `pnpm exec playwright install chromium`, then `pnpm check`, `pnpm build:runtime`, and `pnpm test:binary`. The complete checks require the Node version in `.node-version` and pnpm 11.22.0. CI installs Node from the same file, `pnpm build:runtime` refuses any other version, and `tests/toolchain.test.ts` checks the `Dockerfile` and workflows against it. PostgreSQL 18 starts from the pinned embedded binary package. No model credentials or Docker daemon are required.
 
-The application, database, and execution runtime require Linux verification.
+Verification runs on Linux x64. The [platform table](architecture.md#platforms) separates these build requirements from what an installed runner or dashboard needs.
 
 ## Checks
 
 `tests/vercel.test.ts` runs the packaged Vercel handler outside the repository using real HTTP and PostgreSQL: concurrent cold starts, shared sessions and persistence across instances, a 6 MiB response, Host/Origin protection, startup failure recovery and idle database client draining/reconnection through a simulated Vercel lifecycle context. `pnpm build:vercel` emits the deployment tree without provider credentials. This verifies the package locally, not a live Vercel/Neon installation. See the [hosted verification checklist](vercel.md#build-and-verification).
 
 `tests/production-server.test.ts` builds the dashboard bundle into a temporary directory and runs it from outside the repository. Two bundled processes start concurrently against one external PostgreSQL database, serve health and web assets, apply migrations once, create no local state, and exit cleanly without stopping that database. The bundled migration command is idempotent and refuses to run without `DATABASE_URL`. Embedded mode creates its state, rejects a second owner, and stops PostgreSQL on shutdown. Terminating the dashboard's idle database connections, as a restart or a hosted provider's idle timeout does, leaves the process running and healthy.
+
+The same file runs the bundled dashboard against a simulated model catalog, including the Free fallback, and matches a failed request to its log line.
+
+`tests/server-errors.test.ts` breaks real PostgreSQL tables and stored data to check request IDs, generic responses, and sanitized logs on both listeners, and that expected client errors are not logged.
 
 The persistence test reopens the same database three times to exercise shutdown completion. `tests/database-lifecycle.test.ts` forcibly terminates the owning Node process, verifies that the real postmaster and workers exit and the TCP port closes, then reopens the database and checks saved data. The app startup test interrupts the dashboard after observing a real PostgreSQL process. Test cleanup uses the pinned `pg_ctl` against only its own temporary database if an assertion fails.
 
@@ -41,7 +45,7 @@ CI also requires `verify (Linux x64)` from `.github/workflows/checks.yml`. It ru
 
 `tests/configured-runs.test.ts` verifies immutable configuration, subset matrices, concurrent claims, replay conflicts, artifact publication, and restart persistence through HTTP and PostgreSQL. Chunk tests split a three-chunk artifact with the runner's own splitter, reject unaligned offsets, foreign attempts and runtimes, and protocol 1 with HTTP 426, require every chunk before acceptance, replay identical chunks before and after acceptance, reject changed bytes, enforce the body limit on both listeners, and discard staged chunks on cancellation. `tests/runtime-durability.test.ts` checks that recovery sends each attempt's chunks after its start and before its terminal report. `tests/configured-runtime.test.ts` verifies the three adapter formats, exact model and settings arguments, malformed and failed harness output, pinned Git materials, separate workspaces, output collection, interrupted work, and real Chromium recordings.
 
-`tests/configured-loop.test.ts` runs all ten task kinds across all three fixture harnesses through the worker API and PostgreSQL. Each password mode runs against both the main and dedicated worker listeners. Each case checks 30 completed attempts, intentional failures and skips, downloaded artifact hashes, pinned suite inputs, and state after database restart. `pnpm test:binary` repeats these cases through the compiled CLI. `tests/browser/configured-runs.spec.ts` drives revision and discovered-model selection, full-matrix creation, lost-response retry, historical inputs, outcomes, and inert downloads.
+`tests/configured-loop.test.ts` runs all ten task kinds across all three fixture harnesses through the worker API and PostgreSQL. Each password mode runs against both the main and dedicated worker listeners. Each case checks 30 completed attempts, intentional failures and skips, downloaded artifact hashes, captured inputs for the three task kinds that have them, pinned suite inputs, and state after database restart. `pnpm test:binary` repeats these cases through the compiled CLI. `tests/browser/configured-runs.spec.ts` drives revision and discovered-model selection, full-matrix creation, lost-response retry, Run again within the original revision after minor and revision saves, historical inputs, outcomes, and inert downloads.
 
 For live configured execution, create a run in **Runs**, pair the runner, and run `pnpm runner run-once`. Record requested models, executable versions, outcomes, and downloaded artifacts. Verify a browser scenario with a real recording and an observable action. Fixture success does not establish model or subscription access. Unavailable combinations must have explicit skipped or failed outcomes, not fabricated results.
 
@@ -61,7 +65,7 @@ Fixtures prove runner mechanics, not provider account access, model entitlement,
 
 ## Limits
 
-Tests cover empty-database migration, upgrading an existing database, concurrent migration startup, and reopening suite and configured-run state. The app does not implement scheduler leases or general-purpose sandboxing of arbitrary runner code. Shared-password access is distinct from infrastructure deployment verification. Those broader contracts need their own tests as code arrives.
+Tests cover empty-database migration, upgrading an existing database, concurrent migration startup, and reopening suite and configured-run state. The runner does not sandbox the harnesses it starts. Shared-password access is distinct from infrastructure deployment verification.
 
 `tests/harness-discovery.test.ts` covers Claude control initialization, canonical model IDs, bounded malformed/failed probes, and OpenCode v2 Console-to-Go connection mapping, credential methods, and model filtering without publishing private metadata. These use fixture subprocesses and do not prove live model entitlement.
 
