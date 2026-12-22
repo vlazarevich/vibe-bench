@@ -19,7 +19,8 @@ export const repositoryFiles: Record<string, string | Buffer> = {
   'test/slug-accents.js': `import assert from 'node:assert';\nimport { slug } from '../src/slug.js';\nassert.equal(slug('Café près du quai'), 'cafe-pres-du-quai');\n`,
   'test/tags-find.js': `import assert from 'node:assert';\nimport { tags } from '../src/tags.js';\nassert.deepEqual(tags('Saw a #Heron near the #pier-2'), ['heron', 'pier-2']);\n`,
   'test/tags-distinct.js': `import assert from 'node:assert';\nimport { tags } from '../src/tags.js';\nassert.deepEqual(tags('#wind then #rain then #wind'), ['wind', 'rain']);\n`,
-  'notes/meeting.txt': 'Tuesday call, everyone except Lena\n- pier walk moves to 14 May, not the 12th!!\n- Omar buys the second tide clock (max 40)\n- someone should ask about the gate... Omar did, it opens at 7\n- next call 21 May\n',
+  'notes/meeting.txt':
+    'Tuesday call, everyone except Lena\n- pier walk moves to 14 May, not the 12th!!\n- Omar buys the second tide clock (max 40)\n- someone should ask about the gate... Omar did, it opens at 7\n- next call 21 May\n',
   'images/harbour.png': png(createHash('sha256').update('harbour').digest()),
   'site/index.html': `<!doctype html>
 <html lang="en">

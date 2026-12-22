@@ -64,7 +64,20 @@ export function GradingControls({
     <fieldset className="grading-control" disabled={busy || readOnly} aria-label={criterion.title}>
       {criterion.control === 'slider-10' ? (
         <Slider
-          label={<>{criterion.title}{criterion.instructions && <Icon name="info" size={14} tooltip={criterion.instructions} tooltipSide="top" className="vb-crit-info" />}</>}
+          label={
+            <>
+              {criterion.title}
+              {criterion.instructions && (
+                <Icon
+                  name="info"
+                  size={14}
+                  tooltip={criterion.instructions}
+                  tooltipSide="top"
+                  className="vb-crit-info"
+                />
+              )}
+            </>
+          }
           min={0}
           max={10}
           step={1}

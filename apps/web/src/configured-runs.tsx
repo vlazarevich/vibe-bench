@@ -11,17 +11,7 @@ import {
   type DashboardRuntime,
 } from '../../../packages/contracts/src/dashboard.ts';
 import { SuiteContent, SuiteHistory, SuiteList, assessDefinition } from '../../../packages/contracts/src/suites.ts';
-import {
-  Button,
-  Dialog,
-  Icon,
-  IconButton,
-  Input,
-  RunCard,
-  Select,
-  Tabs,
-  type IconName,
-} from './design-system';
+import { Button, Dialog, Icon, IconButton, Input, RunCard, Select, Tabs, type IconName } from './design-system';
 import { RunDetails } from './run-details.tsx';
 import { newEntrant, type EntrantDraft } from './run-entrants.tsx';
 import { api, Okay, Empty, Confirm, errorMessage, Notice, runLabel, entrantTag, shortDateTime } from './ui.tsx';
@@ -273,7 +263,16 @@ function NewRun({
       .then((value) => {
         if (!current) return;
         setVersions(value);
-        setContent((old) => value.find((v) => (old ?? repeat?.snapshot.content)?.suiteId === suiteId && v.revision === (old ?? repeat?.snapshot.content)?.revision) ?? value[0] ?? null);
+        setContent(
+          (old) =>
+            value.find(
+              (v) =>
+                (old ?? repeat?.snapshot.content)?.suiteId === suiteId &&
+                v.revision === (old ?? repeat?.snapshot.content)?.revision,
+            ) ??
+            value[0] ??
+            null,
+        );
       })
       .catch((e) => setError(errorMessage(e)));
     return () => {
@@ -290,11 +289,29 @@ function NewRun({
     const readiness = runtime?.registration?.harnesses[harness === 'opencode' ? 'opencodeGo' : harness];
     if (readiness?.kind !== 'ready') return [];
     const ids = [...new Set([...(readiness.models ?? []), ...(readiness.modelDetails ?? []).map((m) => m.id)])];
-    return ids.map((id) => ({ value: id, label: readiness.modelDetails?.find((m) => m.id === id)?.name ?? id, app: harness }));
+    return ids.map((id) => ({
+      value: id,
+      label: readiness.modelDetails?.find((m) => m.id === id)?.name ?? id,
+      app: harness,
+    }));
   }
-  const selection: ConfigureRun['selection'] = repeat && content?.suiteId === repeat.snapshot.content.suiteId && repeat.snapshot.selectedTaskIds.length < repeat.snapshot.content.definition.categories.flatMap((c) => c.tasks).length
-    ? { kind: 'subset', taskIds: repeat.snapshot.selectedTaskIds.filter((id) => content.definition.categories.some((c) => c.tasks.some((t) => t.id === id))), categoryIds: [] } : { kind: 'all' };
-  const tasks = content?.definition.categories.flatMap((c) => c.tasks).filter((t) => selection.kind === 'all' || selection.taskIds.includes(t.id)) ?? [];
+  const selection: ConfigureRun['selection'] =
+    repeat &&
+    content?.suiteId === repeat.snapshot.content.suiteId &&
+    repeat.snapshot.selectedTaskIds.length <
+      repeat.snapshot.content.definition.categories.flatMap((c) => c.tasks).length
+      ? {
+          kind: 'subset',
+          taskIds: repeat.snapshot.selectedTaskIds.filter((id) =>
+            content.definition.categories.some((c) => c.tasks.some((t) => t.id === id)),
+          ),
+          categoryIds: [],
+        }
+      : { kind: 'all' };
+  const tasks =
+    content?.definition.categories
+      .flatMap((c) => c.tasks)
+      .filter((t) => selection.kind === 'all' || selection.taskIds.includes(t.id)) ?? [];
   const valid =
     content &&
     assessDefinition(content.definition).kind === 'ready' &&
@@ -357,7 +374,11 @@ function NewRun({
               <Select
                 label="Suite"
                 value={suiteId}
-                options={suites.map((s) => ({ value: s.suiteId, label: s.title || 'Untitled suite', icon: 'nav-suites' }))}
+                options={suites.map((s) => ({
+                  value: s.suiteId,
+                  label: s.title || 'Untitled suite',
+                  icon: 'nav-suites',
+                }))}
                 onChange={(value) => {
                   changed();
                   setSuiteId(value);
@@ -414,7 +435,9 @@ function NewRun({
                       { value: 'codex', label: 'Codex', app: 'codex' },
                       { value: 'opencode', label: 'OpenCode', app: 'opencode' },
                     ]}
-                    onChange={(value) => update(i, { ...e, harness: value as EntrantDraft['harness'], model: '', effort: '' })}
+                    onChange={(value) =>
+                      update(i, { ...e, harness: value as EntrantDraft['harness'], model: '', effort: '' })
+                    }
                   />
                   <Select
                     id={`model-${i}`}
@@ -464,7 +487,6 @@ function NewRun({
                 </Button>
               </div>
             </div>
-
           </fieldset>
         </div>
         <Notice error={error} />

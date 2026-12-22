@@ -41,7 +41,10 @@ if (process.env.VIBE_DEV_MODE !== 'live') {
   const relay = createRelay((incoming) => {
     if (!connected()) return incoming.destroy();
     const outgoing = connect(Number(process.env.VIBE_WORKER_PORT), '127.0.0.1');
-    for (const [socket, peer] of [[incoming, outgoing], [outgoing, incoming]] as const) {
+    for (const [socket, peer] of [
+      [incoming, outgoing],
+      [outgoing, incoming],
+    ] as const) {
       sockets.add(socket);
       socket.on('error', () => {});
       socket.once('close', () => {

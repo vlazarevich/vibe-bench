@@ -27,7 +27,9 @@ export class DashboardClient {
             host: new URL(origin).host,
             origin,
             cookie: [...this.#cookies].map(([name, value]) => `${name}=${value}`).join('; '),
-            ...(payload === undefined ? {} : { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) }),
+            ...(payload === undefined
+              ? {}
+              : { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) }),
           },
         },
         (incoming) => {
@@ -90,7 +92,8 @@ export class DashboardClient {
   }
   async #checked<T>(method: 'GET' | 'POST', path: string, schema: z.ZodType<T>, body?: unknown): Promise<T> {
     const response = await this.#send(method, path, body);
-    if (response.status !== 200) throw new DevError(`${method} ${path} failed with HTTP ${response.status}: ${response.body.slice(0, 300)}`);
+    if (response.status !== 200)
+      throw new DevError(`${method} ${path} failed with HTTP ${response.status}: ${response.body.slice(0, 300)}`);
     return schema.parse(JSON.parse(response.body));
   }
 }

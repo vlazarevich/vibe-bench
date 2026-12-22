@@ -5,7 +5,9 @@ import { expect, test } from 'vitest';
 import { acquireLocalLock } from '../scripts/local-lock.ts';
 
 async function owner(root: string) {
-  const child = spawn(process.execPath, ['--import', 'tsx', resolve('tests/fixtures/lock-owner.ts'), root], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, ['--import', 'tsx', resolve('tests/fixtures/lock-owner.ts'), root], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
   const closed = new Promise<void>((resolve) => child.once('close', () => resolve()));
   const ready = new Promise<boolean>((resolve, reject) => {
     child.once('error', reject);
@@ -27,7 +29,8 @@ test('concurrent owners exclude each other and process death releases ownership'
     for (const value of owners) value.child.kill('SIGKILL');
     await Promise.all(owners.map((value) => value.closed));
     const release = await acquireLocalLock(root);
-    await release(); await release();
+    await release();
+    await release();
   } finally {
     for (const value of owners) value.child.kill('SIGKILL');
     await Promise.all(owners.map((value) => value.closed));
@@ -36,12 +39,20 @@ test('concurrent owners exclude each other and process death releases ownership'
 
 test('canonical roots share ownership and separate state directories stay independent', async () => {
   const root = await mkdtemp(resolve('.artifacts/lock-roots-'));
-  const directory = join(root, 'state'), alias = join(root, 'alias'), other = join(root, 'other');
-  await mkdir(directory); await mkdir(other); await symlink(directory, alias);
+  const directory = join(root, 'state'),
+    alias = join(root, 'alias'),
+    other = join(root, 'other');
+  await mkdir(directory);
+  await mkdir(other);
+  await symlink(directory, alias);
   const release = await acquireLocalLock(directory);
   try {
     await expect(acquireLocalLock(alias)).rejects.toThrow('already running');
-    const releaseOther = await acquireLocalLock(other); await releaseOther();
-  } finally { await release(); }
-  const releaseAlias = await acquireLocalLock(alias); await releaseAlias();
+    const releaseOther = await acquireLocalLock(other);
+    await releaseOther();
+  } finally {
+    await release();
+  }
+  const releaseAlias = await acquireLocalLock(alias);
+  await releaseAlias();
 });

@@ -240,7 +240,11 @@ test('worker durably retries a lost terminal response and does not launch the at
         response.end(JSON.stringify({ ...assignment, requestId: body.requestId }));
       else if (request.url === '/api/worker/artifact-chunks')
         response.end(
-          JSON.stringify({ artifactId: body.artifactId, offset: body.offset, bytes: Buffer.from(body.base64, 'base64').length }),
+          JSON.stringify({
+            artifactId: body.artifactId,
+            offset: body.offset,
+            bytes: Buffer.from(body.base64, 'base64').length,
+          }),
         );
       else {
         if (body.kind === 'started') starts++;

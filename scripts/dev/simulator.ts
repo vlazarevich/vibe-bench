@@ -25,11 +25,61 @@ export type SimulatedModel = {
 };
 /** Fictional models. The `sim-` prefix keeps their results recognizable next to live ones. */
 export const simulatedModels: SimulatedModel[] = [
-  { id: 'sim-atlas-large', name: 'Atlas Large (simulated)', harness: 'codex', creator: 'Atlas Works', open: false, parameters: 420, skill: 84, seconds: 48, fails: {} },
-  { id: 'sim-atlas-small', name: 'Atlas Small (simulated)', harness: 'codex', creator: 'Atlas Works', open: false, parameters: 30, skill: 61, seconds: 14, fails: { 'coding-feature': 'context limit reached' } },
-  { id: 'sim-meridian', name: 'Meridian (simulated)', harness: 'claude', creator: 'Meridian Labs', open: false, parameters: 180, skill: 80, seconds: 35, fails: {} },
-  { id: 'sim-meridian-mini', name: 'Meridian Mini (simulated)', harness: 'claude', creator: 'Meridian Labs', open: false, parameters: 10, skill: 56, seconds: 9, fails: { 'image-editing': 'image tools are not supported by this model' } },
-  { id: 'opencode-go/sim-juniper', name: 'Juniper (simulated)', harness: 'opencode', creator: 'Juniper Collective', open: true, parameters: 70, skill: 69, seconds: 27, fails: { 'image-understanding': 'image input is not supported by this model' } },
+  {
+    id: 'sim-atlas-large',
+    name: 'Atlas Large (simulated)',
+    harness: 'codex',
+    creator: 'Atlas Works',
+    open: false,
+    parameters: 420,
+    skill: 84,
+    seconds: 48,
+    fails: {},
+  },
+  {
+    id: 'sim-atlas-small',
+    name: 'Atlas Small (simulated)',
+    harness: 'codex',
+    creator: 'Atlas Works',
+    open: false,
+    parameters: 30,
+    skill: 61,
+    seconds: 14,
+    fails: { 'coding-feature': 'context limit reached' },
+  },
+  {
+    id: 'sim-meridian',
+    name: 'Meridian (simulated)',
+    harness: 'claude',
+    creator: 'Meridian Labs',
+    open: false,
+    parameters: 180,
+    skill: 80,
+    seconds: 35,
+    fails: {},
+  },
+  {
+    id: 'sim-meridian-mini',
+    name: 'Meridian Mini (simulated)',
+    harness: 'claude',
+    creator: 'Meridian Labs',
+    open: false,
+    parameters: 10,
+    skill: 56,
+    seconds: 9,
+    fails: { 'image-editing': 'image tools are not supported by this model' },
+  },
+  {
+    id: 'opencode-go/sim-juniper',
+    name: 'Juniper (simulated)',
+    harness: 'opencode',
+    creator: 'Juniper Collective',
+    open: true,
+    parameters: 70,
+    skill: 69,
+    seconds: 27,
+    fails: { 'image-understanding': 'image input is not supported by this model' },
+  },
 ];
 const effortBonus: Partial<Record<string, number>> = { low: -5, high: 6, xhigh: 8, max: 9 };
 /** A repeatable number from 0 to 1 for these inputs. */
@@ -55,7 +105,11 @@ export const calm: Control = { link: 'up', failing: [], held: [], onlyRuns: null
 /** Whether the attempt with this workspace has to wait. The path is the runner's own, `work/<run>/<attempt>/workspace`. */
 export function isHeld({ held, onlyRuns }: Control, workspace: string) {
   const [, run, attempt] = /\/work\/([^/]+)\/([^/]+)\/workspace(?:\/|$)/.exec(workspace) ?? [];
-  return run !== undefined && attempt !== undefined && (held.includes(attempt) || (onlyRuns !== null && !onlyRuns.includes(run)));
+  return (
+    run !== undefined &&
+    attempt !== undefined &&
+    (held.includes(attempt) || (onlyRuns !== null && !onlyRuns.includes(run)))
+  );
 }
 export function readControl(path: string | undefined): Control {
   if (!path) return calm;
@@ -84,7 +138,8 @@ export type Answer =
   | { kind: 'failed'; stderr: string }
   | { kind: 'completed'; text: string; files: { path: string; bytes: Buffer }[]; stdout: string };
 
-export const executableVersion = (harness: HarnessName) => `${harness} ${harness === 'opencode' ? '2' : '0'}.0.0-simulated`;
+export const executableVersion = (harness: HarnessName) =>
+  `${harness} ${harness === 'opencode' ? '2' : '0'}.0.0-simulated`;
 /** Only Claude Code reports which model answered. */
 export const observedModel = (harness: HarnessName, model: string) => (harness === 'claude' ? model : null);
 
@@ -94,11 +149,16 @@ export function simulate({ harness, model, effort, task, kind, io }: Invocation)
   const seed = createHash('sha256').update(`${model}\n${effort}\n${task}`).digest();
   const skilled = skillOf(model, effort) + chance(model, effort, task) * 20 > 78;
   const files = io.outputs.map((output) => ({ path: output.path, bytes: file(output, task, seed, skilled) }));
-  if (kind.startsWith('coding-') && !files.length) files.push({ path: 'simulated-change.txt', bytes: Buffer.from(prose(task, seed)) });
+  if (kind.startsWith('coding-') && !files.length)
+    files.push({ path: 'simulated-change.txt', bytes: Buffer.from(prose(task, seed)) });
   const text = kind === 'browser-scenario' ? JSON.stringify({ steps: browserSteps(io.browser) }) : prose(task, seed);
-  const usage = { input: 900 + Math.ceil(task.length / 4), output: Math.ceil((text.length + files.reduce((sum, item) => sum + item.bytes.length, 0)) / 4) };
+  const usage = {
+    input: 900 + Math.ceil(task.length / 4),
+    output: Math.ceil((text.length + files.reduce((sum, item) => sum + item.bytes.length, 0)) / 4),
+  };
   let events: unknown[];
-  if (harness === 'codex') events = [{ type: 'turn.completed', usage: { input_tokens: usage.input, output_tokens: usage.output } }];
+  if (harness === 'codex')
+    events = [{ type: 'turn.completed', usage: { input_tokens: usage.input, output_tokens: usage.output } }];
   else if (harness === 'claude')
     events = [
       {
@@ -127,7 +187,12 @@ export function browserSteps(browser: TaskIO['browser']) {
 }
 
 function prose(task: string, seed: Buffer) {
-  const openings = ['Here is a short draft.', 'A direct answer first.', 'Two points matter here.', 'One way to approach this:'];
+  const openings = [
+    'Here is a short draft.',
+    'A direct answer first.',
+    'Two points matter here.',
+    'One way to approach this:',
+  ];
   const details = [
     'It keeps the wording plain and the structure easy to scan.',
     'The main tradeoff is brevity against detail, and this version favours brevity.',
@@ -154,7 +219,10 @@ function file(output: { path: string; kind: string }, task: string, seed: Buffer
   if (solution) return Buffer.from(skilled ? solution.good : solution.flawed);
   if (output.kind === 'code') return Buffer.from(`export const answer = ${seed[0]};\n`);
   if (output.kind !== 'html') return Buffer.from(`${prose(task, seed)}\n`);
-  const escaped = task.trim().slice(0, 200).replace(/[&<>"]/g, (character) => `&#${character.charCodeAt(0)};`);
+  const escaped = task
+    .trim()
+    .slice(0, 200)
+    .replace(/[&<>"]/g, (character) => `&#${character.charCodeAt(0)};`);
   return Buffer.from(`<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
@@ -180,7 +248,12 @@ export function png(seed: Buffer) {
   header.writeUInt32BE(height, 4);
   header.set([8, 2, 0, 0, 0], 8);
   const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-  return Buffer.concat([signature, chunk('IHDR', header), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
+  return Buffer.concat([
+    signature,
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(rows)),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
 }
 function chunk(type: string, data: Buffer) {
   const body = Buffer.concat([Buffer.from(type), data]);

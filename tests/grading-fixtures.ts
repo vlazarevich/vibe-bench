@@ -183,8 +183,14 @@ export async function gradingFixture(
                     `application/${canary}`,
                   )
                 : null;
-      const original = originalInputs !== 'none' && !(originalInputs === 'missing' && index % 4 === 1)
-        ? artifact(Buffer.from(`Original input ${originalInputs === 'different' ? index % 4 : 'shared'}`), 'text', 'text/plain') : null;
+      const original =
+        originalInputs !== 'none' && !(originalInputs === 'missing' && index % 4 === 1)
+          ? artifact(
+              Buffer.from(`Original input ${originalInputs === 'different' ? index % 4 : 'shared'}`),
+              'text',
+              'text/plain',
+            )
+          : null;
       const uploads = [...(output ? [output, diagnostic] : [diagnostic]), ...(original ? [original] : [])];
       const result = output
         ? task.kind === 'browser-scenario'

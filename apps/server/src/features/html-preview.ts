@@ -58,7 +58,9 @@ export async function readPreviewFile(pool: pg.Pool, token: string, requestPath:
   const metadata =
     wanted === null
       ? undefined
-      : outcome.artifacts.find((file) => bundle.has(file.id) && file.kind !== 'diagnostic' && nameKey(file.name) === wanted);
+      : outcome.artifacts.find(
+          (file) => bundle.has(file.id) && file.kind !== 'diagnostic' && nameKey(file.name) === wanted,
+        );
   if (!metadata) throw new NotFound();
   const stored = await pool.query('SELECT bytes FROM configured_artifacts WHERE id = $1 AND attempt_id = $2', [
     metadata.id,

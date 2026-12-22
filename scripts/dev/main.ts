@@ -63,7 +63,11 @@ async function stop() {
 }
 
 async function load(client: DashboardClient, state: State, how: Preparation) {
-  print(how === 'direct' ? 'Loading sample data.' : 'Preparing sample data with real workflows and simulated services. This takes a few minutes.');
+  print(
+    how === 'direct'
+      ? 'Loading sample data.'
+      : 'Preparing sample data with real workflows and simulated services. This takes a few minutes.',
+  );
   const started = Date.now();
   await seed(client, state, save, how, print);
   Object.assign(state, { seed: 'reference', seeded: true });
@@ -79,10 +83,14 @@ async function up(mode: Mode, empty: boolean, workflow: boolean) {
   const alreadyLive = (await running(root, 'dashboard'))?.mode === 'live';
   const live = mode === 'live' && !alreadyLive ? await liveSettings(root, all[0]?.root ?? root) : {};
   let state = await readState(root);
-  if (empty && state?.seed === 'reference') throw new DevError('This environment already has data. Use scripts/dev.sh reset --empty to start over.');
-  if (empty && workflow) throw new DevError('--workflow says how to load sample data, so it cannot be combined with --empty.');
+  if (empty && state?.seed === 'reference')
+    throw new DevError('This environment already has data. Use scripts/dev.sh reset --empty to start over.');
+  if (empty && workflow)
+    throw new DevError('--workflow says how to load sample data, so it cannot be combined with --empty.');
   if (workflow && (state?.seed === 'empty' || state?.seeded))
-    throw new DevError('This environment is already prepared. Use scripts/dev.sh reset --workflow to start over, or seed --workflow to add missing sample data.');
+    throw new DevError(
+      'This environment is already prepared. Use scripts/dev.sh reset --workflow to start over, or seed --workflow to add missing sample data.',
+    );
   if (!state) {
     state = { seed: empty ? 'empty' : 'reference', seeded: false };
     await save(state);
@@ -109,7 +117,8 @@ async function requireRunning() {
   const environment = await readEnvironment(root, all[0]?.root ?? root);
   const state = await readState(root);
   const dashboard = await running(root, 'dashboard');
-  if (!environment || !state || !dashboard) throw new DevError('The environment is not running. Start it with scripts/dev.sh up.');
+  if (!environment || !state || !dashboard)
+    throw new DevError('The environment is not running. Start it with scripts/dev.sh up.');
   const client = new DashboardClient(environment);
   await client.signIn();
   return { client, state, dashboard };
@@ -128,15 +137,22 @@ async function exclusively(action: () => Promise<unknown>) {
 
 async function logs() {
   const requested = args.filter((arg) => arg !== '-f');
-  if (args.length - requested.length > 1 || requested.length > 1 || requested.some((arg) => arg !== 'dashboard' && arg !== 'runner'))
+  if (
+    args.length - requested.length > 1 ||
+    requested.length > 1 ||
+    requested.some((arg) => arg !== 'dashboard' && arg !== 'runner')
+  )
     throw new DevError('Usage: scripts/dev.sh logs [dashboard|runner] [-f]');
-  const services: Service[] = requested[0] === 'dashboard' ? ['dashboard'] : requested[0] === 'runner' ? ['runner'] : ['dashboard', 'runner'];
+  const services: Service[] =
+    requested[0] === 'dashboard' ? ['dashboard'] : requested[0] === 'runner' ? ['runner'] : ['dashboard', 'runner'];
   for (const service of services) {
     if (services.length > 1) print(`== ${service} ==`);
     print(await logTail(root, service, 200));
   }
   if (!args.includes('-f')) return;
-  const tail = spawn('tail', ['-q', '-n', '0', '-F', ...services.map((service) => logPath(root, service))], { stdio: ['ignore', 'pipe', 'ignore'] });
+  const tail = spawn('tail', ['-q', '-n', '0', '-F', ...services.map((service) => logPath(root, service))], {
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
   for await (const line of createInterface({ input: tail.stdout })) if (line !== IDLE) print(line);
 }
 
@@ -146,11 +162,17 @@ async function scenario() {
   const flags = rest.filter((arg) => arg.startsWith('-'));
   const names = rest.filter((arg) => !arg.startsWith('-'));
   const allowed = action === 'run' ? ['--all'] : action === 'history' ? ['--json'] : [];
-  if (flags.some((flag) => !allowed.includes(flag)) || names.length > (action === 'run' || action === 'next' ? 1 : 0) || (action === 'run' && !names.length)) throw new DevError(usage);
+  if (
+    flags.some((flag) => !allowed.includes(flag)) ||
+    names.length > (action === 'run' || action === 'next' ? 1 : 0) ||
+    (action === 'run' && !names.length)
+  )
+    throw new DevError(usage);
   const change = (act: (session: Parameters<typeof nextStep>[0]) => Promise<boolean>) =>
     exclusively(async () => {
       const { client, state, dashboard } = await requireRunning();
-      if (dashboard.mode === 'live') throw new DevError('Scenarios use simulated services. Switch with scripts/dev.sh up. Your data stays.');
+      if (dashboard.mode === 'live')
+        throw new DevError('Scenarios use simulated services. Switch with scripts/dev.sh up. Your data stays.');
       if (!state.reviewer) {
         state.reviewer = randomBytes(32).toString('hex');
         await save(state);
@@ -185,7 +207,9 @@ async function main() {
       });
     case 'up': {
       const selected = options(['--live', '--empty', '--workflow']);
-      return exclusively(() => up(selected.has('--live') ? 'live' : 'simulated', selected.has('--empty'), selected.has('--workflow')));
+      return exclusively(() =>
+        up(selected.has('--live') ? 'live' : 'simulated', selected.has('--empty'), selected.has('--workflow')),
+      );
     }
     case 'down':
       options([]);
@@ -193,7 +217,8 @@ async function main() {
     case 'runner':
       return exclusively(async () => {
         const [action] = args;
-        if (args.length !== 1 || !['start', 'stop', 'restart'].includes(action ?? '')) throw new DevError('Usage: scripts/dev.sh runner stop|start|restart');
+        if (args.length !== 1 || !['start', 'stop', 'restart'].includes(action ?? ''))
+          throw new DevError('Usage: scripts/dev.sh runner stop|start|restart');
         if (action !== 'start') await stopService(root, 'runner');
         if (action !== 'stop') {
           const { client, state } = await requireRunning();
@@ -206,9 +231,17 @@ async function main() {
       const all = await worktrees(root);
       const rows = await Promise.all(
         all.map(async (worktree) => {
-          const environment = await readEnvironment(worktree.root, all[0]?.root ?? root).catch(() => 'invalid settings');
-          const address = environment === undefined ? '-' : typeof environment === 'string' ? environment : environment.origin;
-          return [worktree.branch, environment === undefined ? 'not set up' : await status(worktree.root), address, worktree.root];
+          const environment = await readEnvironment(worktree.root, all[0]?.root ?? root).catch(
+            () => 'invalid settings',
+          );
+          const address =
+            environment === undefined ? '-' : typeof environment === 'string' ? environment : environment.origin;
+          return [
+            worktree.branch,
+            environment === undefined ? 'not set up' : await status(worktree.root),
+            address,
+            worktree.root,
+          ];
         }),
       );
       const widths = [0, 1, 2].map((column) => Math.max(...rows.map((row) => row[column]?.length ?? 0)));
@@ -227,11 +260,14 @@ async function main() {
       const workflow = options(['--workflow']).has('--workflow');
       return exclusively(async () => {
         const { client, state, dashboard } = await requireRunning();
-        if (dashboard.mode === 'live') throw new DevError('Sample data uses simulated services. Switch with scripts/dev.sh up, then seed.');
+        if (dashboard.mode === 'live')
+          throw new DevError('Sample data uses simulated services. Switch with scripts/dev.sh up, then seed.');
         if (workflow && !(await running(root, 'runner')))
           throw new DevError('The runner is stopped. Start it with scripts/dev.sh runner start, then seed.');
         if (workflow && disconnected(root, 'simulated'))
-          throw new DevError('A scenario has disconnected the runner. Reconnect it with scripts/dev.sh scenario next runner-outage, then seed.');
+          throw new DevError(
+            'A scenario has disconnected the runner. Reconnect it with scripts/dev.sh scenario next runner-outage, then seed.',
+          );
         await load(client, state, workflow ? 'workflow' : 'direct');
       });
     }
@@ -246,11 +282,16 @@ async function main() {
     case 'reset': {
       const selected = options(['--empty', '--workflow']);
       const [empty, workflow] = [selected.has('--empty'), selected.has('--workflow')];
-      if (empty && workflow) throw new DevError('--workflow says how to load sample data, so it cannot be combined with --empty.');
+      if (empty && workflow)
+        throw new DevError('--workflow says how to load sample data, so it cannot be combined with --empty.');
       return exclusively(async () => {
         const wasRunning = await stop();
         await rm(devPaths(root).data, { recursive: true, force: true });
-        await save({ seed: empty ? 'empty' : 'reference', seeded: false, ...(workflow ? { preparation: 'workflow' as const } : {}) });
+        await save({
+          seed: empty ? 'empty' : 'reference',
+          seeded: false,
+          ...(workflow ? { preparation: 'workflow' as const } : {}),
+        });
         if (wasRunning) await up('simulated', empty, workflow);
         else print('Data deleted. The next start returns to the initial state.');
       });
@@ -264,6 +305,9 @@ try {
   await main();
 } catch (error) {
   if (error instanceof DevError) process.stderr.write(`dev: ${error.message}\n`);
-  else process.stderr.write(`${error instanceof Error ? (error.stack ?? error.message) : String(error)}\nLogs: ${devPaths(root).logs}\n`);
+  else
+    process.stderr.write(
+      `${error instanceof Error ? (error.stack ?? error.message) : String(error)}\nLogs: ${devPaths(root).logs}\n`,
+    );
   process.exitCode = 1;
 }

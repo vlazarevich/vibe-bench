@@ -17,8 +17,10 @@ export async function buildDashboard({
   web = join(root, 'dist/web'),
   pnpm = process.env.npm_execpath ?? 'pnpm',
 }) {
-  if (process.platform !== 'linux' || process.arch !== 'x64') throw new Error('Dashboard archives support Linux x64 only');
-  if (!/^v\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(version)) throw new Error('Version must be a v-prefixed release version');
+  if (process.platform !== 'linux' || process.arch !== 'x64')
+    throw new Error('Dashboard archives support Linux x64 only');
+  if (!/^v\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(version))
+    throw new Error('Version must be a v-prefixed release version');
   await access(join(web, 'index.html')).catch(() => {
     throw new Error('Build the web assets first with pnpm build');
   });
@@ -34,7 +36,8 @@ export async function buildDashboard({
     join(staging, 'package.json'),
     `${JSON.stringify({ ...manifest, version: version.slice(1), scripts: { start: 'node --env-file-if-exists=.env dist/server/serve.mjs', migrate: 'node --env-file-if-exists=.env dist/server/migrate.mjs' } }, null, 2)}\n`,
   );
-  for (const file of ['pnpm-lock.yaml', 'pnpm-workspace.yaml', '.env.example']) await copyFile(join(root, file), join(staging, file));
+  for (const file of ['pnpm-lock.yaml', 'pnpm-workspace.yaml', '.env.example'])
+    await copyFile(join(root, file), join(staging, file));
   await cp(join(root, 'deploy/systemd'), join(staging, 'deploy/systemd'), { recursive: true });
   // A hoisted layout gives plain directories without pnpm symlinks, so the archive extracts anywhere.
   const install = ['install', '--prod', '--frozen-lockfile', '--prefer-offline', '--config.node-linker=hoisted'];
@@ -42,13 +45,25 @@ export async function buildDashboard({
   execFileSync(command, args, { cwd: staging, stdio: 'inherit' });
   await writeFile(join(staging, 'VERSION'), `${version}\n`);
   const archive = `${name}.tar.gz`;
-  execFileSync('tar', ['-czf', join(output, archive), '--owner=0', '--group=0', '-C', join(output, 'staging'), 'vibe-bench-dashboard']);
+  execFileSync('tar', [
+    '-czf',
+    join(output, archive),
+    '--owner=0',
+    '--group=0',
+    '-C',
+    join(output, 'staging'),
+    'vibe-bench-dashboard',
+  ]);
   const installer = join(output, 'install-dashboard.sh');
   await copyFile(join(root, 'scripts/install-dashboard.sh'), installer);
   await chmod(installer, 0o755);
   const sums = [];
   for (const file of [archive, 'install-dashboard.sh'])
-    sums.push(`${createHash('sha256').update(await readFile(join(output, file))).digest('hex')}  ${file}`);
+    sums.push(
+      `${createHash('sha256')
+        .update(await readFile(join(output, file)))
+        .digest('hex')}  ${file}`,
+    );
   await writeFile(join(output, 'SHA256SUMS'), `${sums.join('\n')}\n`);
   await rm(join(output, 'staging'), { recursive: true, force: true });
   return join(output, archive);

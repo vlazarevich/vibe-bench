@@ -28,7 +28,10 @@ export function dashboardConfig(env: NodeJS.ProcessEnv = process.env): Dashboard
       : z
           .object({ host: z.string().min(1), port: Port.min(1) })
           .parse({ host: value('VIBE_WORKER_HOST'), port: value('VIBE_WORKER_PORT') });
-  const host = z.string().min(1).parse(value('VIBE_HOST') ?? '127.0.0.1');
+  const host = z
+    .string()
+    .min(1)
+    .parse(value('VIBE_HOST') ?? '127.0.0.1');
   // Host checks only stop DNS rebinding; scripts can send any Host, so a network dashboard listener needs the password.
   if (!loopback(host) && value('VIBE_APP_PASSWORD') === undefined)
     throw new Error(`VIBE_HOST=${host} accepts network connections; set VIBE_APP_PASSWORD or bind a loopback address`);

@@ -30,13 +30,17 @@ test('theme and sidebar collapse persist across navigation and reload', async ({
 test('saved dark appearance applies before the app loads and during access checks between tabs', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('vb-theme', 'dark'));
   let startApp!: () => void;
-  const appReady = new Promise<void>((resolve) => { startApp = resolve; });
+  const appReady = new Promise<void>((resolve) => {
+    startApp = resolve;
+  });
   await page.route(/\/assets\/index-.*\.js$/, async (route) => {
     await appReady;
     await route.continue();
   });
   let finishAccess!: () => void;
-  let accessReady = new Promise<void>((resolve) => { finishAccess = resolve; });
+  let accessReady = new Promise<void>((resolve) => {
+    finishAccess = resolve;
+  });
   await page.route('**/api/access/session', async (route) => {
     await accessReady;
     await route.continue();
@@ -51,7 +55,9 @@ test('saved dark appearance applies before the app loads and during access check
   finishAccess();
   await expect(page.getByRole('region', { name: 'Run management', exact: true })).toBeVisible();
 
-  accessReady = new Promise<void>((resolve) => { finishAccess = resolve; });
+  accessReady = new Promise<void>((resolve) => {
+    finishAccess = resolve;
+  });
   await page.getByRole('link', { name: 'Runtimes', exact: true }).click();
   await expect(page.getByRole('status')).toHaveText('Checking dashboard access…');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');

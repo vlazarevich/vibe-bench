@@ -11,12 +11,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { ConfigureRun, CreateConfiguredRun, ConfiguredRunId } from '../../../packages/contracts/src/configured-runs.ts';
 import { ApiUrl, CreateEnrollment } from '../../../packages/contracts/src/access.ts';
-import {
-  initializeAccess,
-  createEnrollment,
-  revokeRuntime,
-  runtimeAccess,
-} from './features/access.ts';
+import { initializeAccess, createEnrollment, revokeRuntime, runtimeAccess } from './features/access.ts';
 import { registerWorkerRoutes } from './worker-routes.ts';
 import {
   previewRun,
@@ -158,10 +153,7 @@ export async function createApp({
     authenticated: await access.authenticated(request.cookies.vibe_session),
   }));
   app.post('/api/access/login', async (request, reply) => {
-    const { password: value } = parseRequest(
-      z.object({ password: z.string().max(1024) }).strict(),
-      request.body,
-    );
+    const { password: value } = parseRequest(z.object({ password: z.string().max(1024) }).strict(), request.body);
     const session = await access.login(value, request.ip);
     reply.setCookie('vibe_session', session, {
       httpOnly: true,
@@ -179,13 +171,19 @@ export async function createApp({
     return { ok: true };
   });
   app.post('/api/runtime-enrollments', async (request) =>
-    createEnrollment(pool, parseRequest(CreateEnrollment, request.body), canonicalOrigin ?? `http://${request.headers.host}`),
+    createEnrollment(
+      pool,
+      parseRequest(CreateEnrollment, request.body),
+      canonicalOrigin ?? `http://${request.headers.host}`,
+    ),
   );
   app.get('/api/runtime-access', async () => runtimeAccess(pool));
   app.post('/api/runtimes/:id/revoke', async (request) =>
     revokeRuntime(pool, parseRequest(z.object({ id: RuntimeId }), request.params).id),
   );
-  app.post('/api/configured-runs/preview', async (request) => previewRun(pool, parseRequest(ConfigureRun, request.body)));
+  app.post('/api/configured-runs/preview', async (request) =>
+    previewRun(pool, parseRequest(ConfigureRun, request.body)),
+  );
   app.post('/api/configured-runs', async (request) =>
     createConfiguredRun(pool, parseRequest(CreateConfiguredRun, request.body)),
   );
@@ -311,13 +309,19 @@ export async function createApp({
   );
   app.get('/api/runtimes', async () => listRuntimes(pool));
   app.get('/api/suites', async () => listSuites(pool));
-  app.post('/api/suites', async (request) => SuiteView.parse(await createSuite(pool, parseRequest(CreateSuite, request.body))));
+  app.post('/api/suites', async (request) =>
+    SuiteView.parse(await createSuite(pool, parseRequest(CreateSuite, request.body))),
+  );
   app.get('/api/suites/:id', async (request) =>
     SuiteView.parse(await readSuite(pool, parseRequest(z.object({ id: SuiteId }), request.params).id)),
   );
   app.post('/api/suites/:id', async (request) =>
     SuiteView.parse(
-      await saveSuite(pool, parseRequest(z.object({ id: SuiteId }), request.params).id, parseRequest(SaveSuite, request.body)),
+      await saveSuite(
+        pool,
+        parseRequest(z.object({ id: SuiteId }), request.params).id,
+        parseRequest(SaveSuite, request.body),
+      ),
     ),
   );
   app.get('/api/suites/:id/history', async (request) =>

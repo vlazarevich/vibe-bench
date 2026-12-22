@@ -54,7 +54,9 @@ test('multiple named blind gradings freeze partial scores, reveal only after sub
   expect(run.state).toBe('done');
   expect(run.tasks).toEqual({ total: 5, ran: 5, passed: 0 });
   const suites = await get('/api/suites');
-  expect(suites.find((s: {suiteId: string}) => s.suiteId === run.suiteId)).toMatchObject({lastRunNumber: run.number});
+  expect(suites.find((s: { suiteId: string }) => s.suiteId === run.suiteId)).toMatchObject({
+    lastRunNumber: run.number,
+  });
   const command = { reviewId: run.reviewId, requestId: randomUUID(), graderName: 'Alex' };
   const response = await post('/api/blind-grading', command);
   expect(response.status).toBe(200);
@@ -96,23 +98,57 @@ test('multiple named blind gradings freeze partial scores, reveal only after sub
   );
   expect(second.id).not.toBe(session.id);
   expect(GradingOverview.parse(await get(`/api/configured-runs/${run.id}/gradings`, cookie))).toHaveLength(2);
-  const secondTask = BlindGradingTask.parse(await get(`/api/blind-grading/${second.id}/tasks/${second.categories[0]!.tasks[0]!.handle}`, cookie));
-  const progress = async () => GradingOverview.parse(await get(`/api/configured-runs/${run.id}/gradings`, cookie)).find((g) => g.id === second.id)!;
-  expect(await progress()).toMatchObject({gradedTasks: 0, totalTasks: second.categories.flatMap((c) => c.tasks).length});
-  for (const card of secondTask.cards) if (card.kind === 'completed') for (const judgment of card.judgments) {
-    const criterion = secondTask.criteria.find((c) => c.handle === judgment.criterion)!;
-    expect((await post(`/api/blind-grading/${second.id}/judgments`, {
-      card: card.handle, criterion: judgment.criterion, expectedVersion: 0,
-      value: {kind: 'graded', selection: {control: criterion.control, value: criterion.control === 'thumbs' ? true : 1}},
-    }, cookie)).status).toBe(200);
-  }
-  expect(await progress()).toMatchObject({gradedTasks: 1});
+  const secondTask = BlindGradingTask.parse(
+    await get(`/api/blind-grading/${second.id}/tasks/${second.categories[0]!.tasks[0]!.handle}`, cookie),
+  );
+  const progress = async () =>
+    GradingOverview.parse(await get(`/api/configured-runs/${run.id}/gradings`, cookie)).find(
+      (g) => g.id === second.id,
+    )!;
+  expect(await progress()).toMatchObject({
+    gradedTasks: 0,
+    totalTasks: second.categories.flatMap((c) => c.tasks).length,
+  });
+  for (const card of secondTask.cards)
+    if (card.kind === 'completed')
+      for (const judgment of card.judgments) {
+        const criterion = secondTask.criteria.find((c) => c.handle === judgment.criterion)!;
+        expect(
+          (
+            await post(
+              `/api/blind-grading/${second.id}/judgments`,
+              {
+                card: card.handle,
+                criterion: judgment.criterion,
+                expectedVersion: 0,
+                value: {
+                  kind: 'graded',
+                  selection: { control: criterion.control, value: criterion.control === 'thumbs' ? true : 1 },
+                },
+              },
+              cookie,
+            )
+          ).status,
+        ).toBe(200);
+      }
+  expect(await progress()).toMatchObject({ gradedTasks: 1 });
   const complete = secondTask.cards.find((c) => c.kind === 'completed')!;
   if (complete.kind !== 'completed') throw new Error();
-  expect((await post(`/api/blind-grading/${second.id}/judgments`, {
-    card: complete.handle, criterion: complete.judgments[0]!.criterion, expectedVersion: 1, value: {kind: 'skipped'},
-  }, cookie)).status).toBe(200);
-  expect(await progress()).toMatchObject({gradedTasks: 0});
+  expect(
+    (
+      await post(
+        `/api/blind-grading/${second.id}/judgments`,
+        {
+          card: complete.handle,
+          criterion: complete.judgments[0]!.criterion,
+          expectedVersion: 1,
+          value: { kind: 'skipped' },
+        },
+        cookie,
+      )
+    ).status,
+  ).toBe(200);
+  expect(await progress()).toMatchObject({ gradedTasks: 0 });
   const granted = await post(`/api/configured-runs/${run.id}/gradings/${session.id}/view`, {});
   expect(granted.status).toBe(200);
   const reader = granted.headers.get('set-cookie')!.split(';')[0]!;
@@ -281,54 +317,55 @@ test('Artificial Analysis uses server credential, Pro-to-Free fallback, paginati
   });
 });
 
-test(
-  'CAT-9: a catalog stored by an older dashboard, before or after the upgrade, is never served',
-  async () => {
-    const name = 'catalog_upgrade';
-    await pool.query(`CREATE DATABASE ${name}`);
-    const address = new URL(database.url);
-    address.pathname = `/${name}`;
-    // The statement released dashboards use, which cannot say which endpoint they were configured with.
-    const legacyWrite = `INSERT INTO model_catalog(singleton,fetched_at,tier,models) VALUES(true,now(),'pro',
+test('CAT-9: a catalog stored by an older dashboard, before or after the upgrade, is never served', async () => {
+  const name = 'catalog_upgrade';
+  await pool.query(`CREATE DATABASE ${name}`);
+  const address = new URL(database.url);
+  address.pathname = `/${name}`;
+  // The statement released dashboards use, which cannot say which endpoint they were configured with.
+  const legacyWrite = `INSERT INTO model_catalog(singleton,fetched_at,tier,models) VALUES(true,now(),'pro',
       '[{"id":"old","name":"Old","slug":"old","family":"Custom","license":"unknown","modelClass":null,"parametersBillions":null,"contextWindow":null,"aliases":[],"modalities":[]}]')
       ON CONFLICT(singleton) DO UPDATE SET fetched_at=excluded.fetched_at,tier=excluded.tier,models=excluded.models`;
-    const before = new pg.Client({ connectionString: address.href });
-    await before.connect();
-    try {
-      await before.query('CREATE TABLE schema_migrations (name text PRIMARY KEY)');
-      for (const file of (await readdir('db/migrations')).sort().filter((file) => file < '012')) {
-        await before.query(await readFile(join('db/migrations', file), 'utf8'));
-        await before.query('INSERT INTO schema_migrations(name) VALUES($1)', [file]);
-      }
-      await before.query(legacyWrite);
-    } finally {
-      await before.end();
+  const before = new pg.Client({ connectionString: address.href });
+  await before.connect();
+  try {
+    await before.query('CREATE TABLE schema_migrations (name text PRIMARY KEY)');
+    for (const file of (await readdir('db/migrations')).sort().filter((file) => file < '012')) {
+      await before.query(await readFile(join('db/migrations', file), 'utf8'));
+      await before.query('INSERT INTO schema_migrations(name) VALUES($1)', [file]);
     }
-    const upgraded = await connectDatabase(address.href);
-    try {
-      const offline = async () => {
-        throw new Error('offline');
-      };
-      expect(await modelCatalog(upgraded, '')()).toMatchObject({ status: 'unconfigured', models: [] });
-      for (const endpoint of [undefined, 'https://custom.example/models'])
-        expect(await modelCatalog(upgraded, 'key', offline, endpoint)()).toMatchObject({ status: 'unavailable', models: [] });
-      // The old row is recent, so only its unknown origin can cause this refresh.
-      const refreshed = async () =>
-        Response.json({
-          tier: 'pro',
-          pagination: { page: 1, total_pages: 1, has_more: false },
-          data: [{ id: 'new', slug: 'new', name: 'New', model_creator: { name: 'Lab' } }],
-        });
-      expect((await modelCatalog(upgraded, 'key', refreshed)()).models).toMatchObject([{ id: 'new' }]);
-      // During a rolling upgrade an older dashboard may still store its catalog.
-      await upgraded.query(legacyWrite);
-      for (const key of ['', 'key']) expect((await modelCatalog(upgraded, key, offline)()).models).toMatchObject([{ id: 'new' }]);
-      expect((await modelCatalog(upgraded, '', offline, 'https://custom.example/models')()).models).toEqual([]);
-    } finally {
-      await upgraded.end();
-    }
-  },
-);
+    await before.query(legacyWrite);
+  } finally {
+    await before.end();
+  }
+  const upgraded = await connectDatabase(address.href);
+  try {
+    const offline = async () => {
+      throw new Error('offline');
+    };
+    expect(await modelCatalog(upgraded, '')()).toMatchObject({ status: 'unconfigured', models: [] });
+    for (const endpoint of [undefined, 'https://custom.example/models'])
+      expect(await modelCatalog(upgraded, 'key', offline, endpoint)()).toMatchObject({
+        status: 'unavailable',
+        models: [],
+      });
+    // The old row is recent, so only its unknown origin can cause this refresh.
+    const refreshed = async () =>
+      Response.json({
+        tier: 'pro',
+        pagination: { page: 1, total_pages: 1, has_more: false },
+        data: [{ id: 'new', slug: 'new', name: 'New', model_creator: { name: 'Lab' } }],
+      });
+    expect((await modelCatalog(upgraded, 'key', refreshed)()).models).toMatchObject([{ id: 'new' }]);
+    // During a rolling upgrade an older dashboard may still store its catalog.
+    await upgraded.query(legacyWrite);
+    for (const key of ['', 'key'])
+      expect((await modelCatalog(upgraded, key, offline)()).models).toMatchObject([{ id: 'new' }]);
+    expect((await modelCatalog(upgraded, '', offline, 'https://custom.example/models')()).models).toEqual([]);
+  } finally {
+    await upgraded.end();
+  }
+});
 
 test('scores weight suite categories equally and retain zero values', () => {
   const base = { suiteId: 'a', categoryId: 'a', grade: 0 };

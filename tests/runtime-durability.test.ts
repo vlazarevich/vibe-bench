@@ -9,7 +9,13 @@ import { readConfiguration, runtimeRoot } from '../apps/runner/src/configuration
 import { reconnectDelay } from '../apps/runner/src/cli.ts';
 import { runWorkerOnce } from '../apps/runner/src/execution.ts';
 import { RuntimeConfiguration } from '../packages/contracts/src/access.ts';
-import { ArtifactChunk, ClaimRequest, RunAssignment, PreparationReport, AttemptReport } from '../packages/contracts/src/work.ts';
+import {
+  ArtifactChunk,
+  ClaimRequest,
+  RunAssignment,
+  PreparationReport,
+  AttemptReport,
+} from '../packages/contracts/src/work.ts';
 import { durableWrite } from '../apps/runner/src/spool.ts';
 import { checkExecutable } from '../apps/runner/src/adapters.ts';
 import { contentDigest } from '../packages/contracts/src/canonical.ts';
@@ -110,7 +116,13 @@ test('offline collection finishes every assigned attempt and restart retries exa
       if (request.url === '/api/worker/artifact-chunks') {
         const chunk = ArtifactChunk.parse(body);
         delivered.push(`chunk/${chunk.attemptId}`);
-        response.end(JSON.stringify({ artifactId: chunk.artifactId, offset: chunk.offset, bytes: Buffer.from(chunk.base64, 'base64').length }));
+        response.end(
+          JSON.stringify({
+            artifactId: chunk.artifactId,
+            offset: chunk.offset,
+            bytes: Buffer.from(chunk.base64, 'base64').length,
+          }),
+        );
         return;
       }
       const report = z.union([PreparationReport, AttemptReport]).parse(body);
@@ -182,9 +194,16 @@ test('a claim saved by an older worker protocol is replaced with a fresh protoco
   const old = { protocol: 1, requestId: randomUUID(), runtimeId: configuration.runtimeId };
   await durableWrite(join(runtimeRoot(stateRoot, configuration), 'work', 'claim.json'), old);
   expect(await runWorkerOnce({ configuration, stateRoot, executables: {} })).toEqual({ kind: 'idle' });
-  expect(claims).toEqual([{ protocol: 2, requestId: expect.not.stringMatching(old.requestId), runtimeId: configuration.runtimeId }]);
-  await durableWrite(join(runtimeRoot(stateRoot, configuration), 'work', 'claim.json'), { ...old, runtimeId: randomUUID() });
-  await expect(runWorkerOnce({ configuration, stateRoot, executables: {} })).rejects.toThrow('Worker state belongs to another runtime');
+  expect(claims).toEqual([
+    { protocol: 2, requestId: expect.not.stringMatching(old.requestId), runtimeId: configuration.runtimeId },
+  ]);
+  await durableWrite(join(runtimeRoot(stateRoot, configuration), 'work', 'claim.json'), {
+    ...old,
+    runtimeId: randomUUID(),
+  });
+  await expect(runWorkerOnce({ configuration, stateRoot, executables: {} })).rejects.toThrow(
+    'Worker state belongs to another runtime',
+  );
 });
 
 test('new destination never receives old results and targeted same identity recovers them', async () => {
@@ -207,7 +226,13 @@ test('new destination never receives old results and targeted same identity reco
       }
       if (request.url === '/api/worker/artifact-chunks') {
         const chunk = ArtifactChunk.parse(body);
-        response.end(JSON.stringify({ artifactId: chunk.artifactId, offset: chunk.offset, bytes: Buffer.from(chunk.base64, 'base64').length }));
+        response.end(
+          JSON.stringify({
+            artifactId: chunk.artifactId,
+            offset: chunk.offset,
+            bytes: Buffer.from(chunk.base64, 'base64').length,
+          }),
+        );
         return;
       }
       const report = z.union([PreparationReport, AttemptReport]).parse(body);

@@ -23,14 +23,23 @@ export async function durableWrite(path: string, value: unknown, mode: 'replace'
   const content = JSON.stringify(value, null, 2);
   const file = await open(temporary, 'wx', 0o600);
   try {
-    try { await file.writeFile(content); await file.sync(); } finally { await file.close(); }
+    try {
+      await file.writeFile(content);
+      await file.sync();
+    } finally {
+      await file.close();
+    }
     if (mode === 'replace') await rename(temporary, path);
     else {
-      try { await link(temporary, path); }
-      catch (error) {
+      try {
+        await link(temporary, path);
+      } catch (error) {
         if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error;
-        if (await readFile(path, 'utf8') !== content) throw new Error('Saved file conflicts with the new value');
+        if ((await readFile(path, 'utf8')) !== content) throw new Error('Saved file conflicts with the new value');
       }
     }
-  } finally { await rm(temporary, { force: true }); await syncDirectory(dirname(path)); }
+  } finally {
+    await rm(temporary, { force: true });
+    await syncDirectory(dirname(path));
+  }
 }

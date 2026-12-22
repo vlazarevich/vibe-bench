@@ -159,7 +159,9 @@ export async function runWorkerOnce(options: WorkerOptions) {
     if (await exists(currentPath)) assignment = await readAssignment(currentPath);
     else {
       const saved = (await exists(claimPath))
-        ? z.looseObject({ protocol: z.number(), runtimeId: z.string() }).parse(JSON.parse(await readFile(claimPath, 'utf8')))
+        ? z
+            .looseObject({ protocol: z.number(), runtimeId: z.string() })
+            .parse(JSON.parse(await readFile(claimPath, 'utf8')))
         : undefined;
       if (saved && saved.runtimeId !== options.configuration.runtimeId)
         throw new Error('Worker state belongs to another runtime');
@@ -167,7 +169,11 @@ export async function runWorkerOnce(options: WorkerOptions) {
       const claim =
         saved?.protocol === WORK_PROTOCOL
           ? ClaimRequest.parse(saved)
-          : ClaimRequest.parse({ protocol: WORK_PROTOCOL, requestId: randomUUID(), runtimeId: options.configuration.runtimeId });
+          : ClaimRequest.parse({
+              protocol: WORK_PROTOCOL,
+              requestId: randomUUID(),
+              runtimeId: options.configuration.runtimeId,
+            });
       await durableWrite(claimPath, claim);
       const receipt = ClaimReceipt.parse(await workerPost(options.configuration, '/api/worker/claims', claim));
       if (receipt.requestId !== claim.requestId) throw new Error('Claim receipt identity mismatch');
@@ -245,7 +251,11 @@ export async function runWorkerOnce(options: WorkerOptions) {
     }
     if (uploadError !== undefined && Date.now() < retryAt) throw uploadError;
     await uploadAssignment(options, assignment, root, accepted);
-    await durableWrite(claimPath, { protocol: WORK_PROTOCOL, requestId: randomUUID(), runtimeId: options.configuration.runtimeId });
+    await durableWrite(claimPath, {
+      protocol: WORK_PROTOCOL,
+      requestId: randomUUID(),
+      runtimeId: options.configuration.runtimeId,
+    });
     await rm(currentPath);
     return { kind: 'finished', runId: assignment.runId } as const;
   } finally {

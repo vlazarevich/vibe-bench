@@ -25,14 +25,25 @@ function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() =>
     document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
   );
-  const [collapsed, setCollapsed] = useState(() => params.has('grading') || localStorage.getItem('vb-sidebar') === 'collapsed');
+  const [collapsed, setCollapsed] = useState(
+    () => params.has('grading') || localStorage.getItem('vb-sidebar') === 'collapsed',
+  );
   document.documentElement.dataset.theme = theme;
   return (
     <div className="app-shell">
       {!focused && (
         <Sidebar
-          brand={<><img className="app-brand-icon" src="/assets/vibe-bench.svg" width={32} height={32} alt="" /><span className="app-brand-name">Vibe<b>Bench</b></span></>}
-          brandShort={<img className="app-brand-icon" src="/assets/vibe-bench.svg" width={32} height={32} alt="Vibe bench" />}
+          brand={
+            <>
+              <img className="app-brand-icon" src="/assets/vibe-bench.svg" width={32} height={32} alt="" />
+              <span className="app-brand-name">
+                Vibe<b>Bench</b>
+              </span>
+            </>
+          }
+          brandShort={
+            <img className="app-brand-icon" src="/assets/vibe-bench.svg" width={32} height={32} alt="Vibe bench" />
+          }
           items={nav}
           currentId={view === 'grading' ? 'runs' : view}
           footerActions={logout ? [{ id: 'logout', label: 'Log out', icon: 'logout', onClick: logout }] : []}
@@ -48,7 +59,9 @@ function App() {
           }}
         />
       )}
-      <main className={`app-main${view === 'results' ? ' results-main' : view === 'grading' && params.has('grading') ? ' grading-main' : ''}`}>
+      <main
+        className={`app-main${view === 'results' ? ' results-main' : view === 'grading' && params.has('grading') ? ' grading-main' : ''}`}
+      >
         {view === 'runtimes' ? (
           <Runtimes />
         ) : view === 'grading' ? (

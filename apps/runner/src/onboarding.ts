@@ -44,12 +44,7 @@ const commands = {
 type Probe =
   | { kind: 'exited'; code: number; output: string; diagnostic: string }
   | { kind: 'missing' | 'failed' | 'timeout' | 'output-limit' };
-async function probe(
-  executable: string,
-  args: string[],
-  timeoutMs: number,
-  outputLimit = 16_000,
-): Promise<Probe> {
+async function probe(executable: string, args: string[], timeoutMs: number, outputLimit = 16_000): Promise<Probe> {
   const directory = await mkdtemp(join(tmpdir(), 'vibe-onboarding-'));
   try {
     try {
@@ -91,11 +86,7 @@ async function probe(
   }
 }
 
-async function tool(
-  name: z.infer<typeof ToolName>,
-  timeoutMs: number,
-  executable?: string,
-): Promise<ToolAvailability> {
+async function tool(name: z.infer<typeof ToolName>, timeoutMs: number, executable?: string): Promise<ToolAvailability> {
   const result = await probe(executable ?? commands[name], ['--version'], timeoutMs);
   if (result.kind !== 'exited') return { kind: 'unavailable', reason: result.kind };
   if (result.code !== 0) return { kind: 'unavailable', reason: 'failed' };
@@ -108,8 +99,7 @@ async function auth(
   timeoutMs: number,
   executable?: string,
 ): Promise<HarnessReadiness> {
-  const args =
-    name === 'codex' ? ['login', 'status'] : name === 'claude' ? ['auth', 'status'] : ['auth', 'list'];
+  const args = name === 'codex' ? ['login', 'status'] : name === 'claude' ? ['auth', 'status'] : ['auth', 'list'];
   const result = await probe(executable ?? commands[name], args, timeoutMs);
   if (result.kind !== 'exited') return { kind: 'unknown', reason: result.kind };
   if (name === 'claude') {
@@ -198,8 +188,7 @@ async function opencodeV2(timeoutMs: number, selected?: string): Promise<Harness
       .parse(JSON.parse(integrations.output));
     const go = providerList.data.find((provider) => provider.id === 'opencode-go');
     const connections =
-      integrationList.data.find((integration) => integration.id === (go?.integrationID ?? go?.id))
-        ?.connections ?? [];
+      integrationList.data.find((integration) => integration.id === (go?.integrationID ?? go?.id))?.connections ?? [];
     const connection = connections.find((connection) => !connection.status);
     if (!connection) return { kind: 'not-ready' };
     const readiness: HarnessReadiness = {
@@ -406,8 +395,7 @@ export function runtimeOsLabel(osRelease: string, kernelRelease: string) {
     const match = /^(PRETTY_NAME|NAME|VERSION_ID|BUILD_ID)=(.*)$/.exec(line.trim());
     if (!match) continue;
     let value = match[2]!.trim();
-    if (value.startsWith('"') && value.endsWith('"'))
-      value = value.slice(1, -1).replace(/\\(["\\$`])/g, '$1');
+    if (value.startsWith('"') && value.endsWith('"')) value = value.slice(1, -1).replace(/\\(["\\$`])/g, '$1');
     else if (value.startsWith("'") && value.endsWith("'")) value = value.slice(1, -1);
     fields.set(match[1]!, value);
   }
@@ -416,9 +404,7 @@ export function runtimeOsLabel(osRelease: string, kernelRelease: string) {
   const version = fields.get('VERSION_ID') || fields.get('BUILD_ID');
   const includesVersion =
     version &&
-    new RegExp(
-      `(^|[^a-zA-Z0-9])${version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-zA-Z0-9])`,
-    ).test(name);
+    new RegExp(`(^|[^a-zA-Z0-9])${version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-zA-Z0-9])`).test(name);
   return (version && !includesVersion ? `${name} ${version}` : name).slice(0, 200);
 }
 
@@ -434,8 +420,7 @@ export async function discoverRuntime({
   timeoutMs?: number;
 }) {
   const tools = [];
-  for (const name of ToolName.options)
-    tools.push({ name, availability: await tool(name, timeoutMs, selected[name]) });
+  for (const name of ToolName.options) tools.push({ name, availability: await tool(name, timeoutMs, selected[name]) });
   return RuntimeRegistration.parse({
     protocol: 1,
     runtimeId,
@@ -454,11 +439,7 @@ export async function discoverRuntime({
     tools,
     harnesses: {
       codex: await codexModels(await auth('codex', timeoutMs, selected.codex), timeoutMs, selected.codex),
-      claude: await claudeModels(
-        await auth('claude', timeoutMs, selected.claude),
-        timeoutMs,
-        selected.claude,
-      ),
+      claude: await claudeModels(await auth('claude', timeoutMs, selected.claude), timeoutMs, selected.claude),
       opencodeGo: tools.some(
         (tool) =>
           tool.name === 'opencode' &&
@@ -487,9 +468,7 @@ export function onboardingUrl(value: string) {
   return new URL('/api/worker/registrations', url);
 }
 
-export const Status = z
-  .object({ runtimeId: RuntimeId, observation: z.number().int().nonnegative() })
-  .strict();
+export const Status = z.object({ runtimeId: RuntimeId, observation: z.number().int().nonnegative() }).strict();
 export const AcknowledgedCapabilities = z
   .object({ registration: RuntimeRegistration, receipt: RuntimeReceipt })
   .strict();
@@ -519,9 +498,7 @@ export async function onboard({ stateRoot, locked = false }: { stateRoot: string
       } catch {}
     }
     const registration = await discoverRuntime({ ...identity, selected });
-    const receipt = RuntimeReceipt.parse(
-      await workerPost(configuration, '/api/worker/registrations', registration),
-    );
+    const receipt = RuntimeReceipt.parse(await workerPost(configuration, '/api/worker/registrations', registration));
     if (
       receipt.runtimeId !== registration.runtimeId ||
       receipt.observation !== registration.observation ||

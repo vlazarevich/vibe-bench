@@ -98,8 +98,12 @@ export function BlindGrading() {
       setTask(value);
       setSharedInputs({ shared: false });
       void api(`/api/blind-grading/${sessionId}/tasks/${handle}/inputs`, SharedTaskInputs)
-        .then((inputs) => { if (version === taskGeneration.current) setSharedInputs(inputs); })
-        .catch(() => { /* Keep each result's original inputs when the shared read is unavailable. */ });
+        .then((inputs) => {
+          if (version === taskGeneration.current) setSharedInputs(inputs);
+        })
+        .catch(() => {
+          /* Keep each result's original inputs when the shared read is unavailable. */
+        });
       setLeft(0);
       setRight(1);
       setLayout(
@@ -238,7 +242,10 @@ export function BlindGrading() {
         }
       >
         {card.kind === 'completed' ? (
-          <RequestedResultViewer hideInputs={sharedInputs.shared} resultUrl={`/api/blind-grading/${session.id}/cards/${card.handle}/result`} />
+          <RequestedResultViewer
+            hideInputs={sharedInputs.shared}
+            resultUrl={`/api/blind-grading/${session.id}/cards/${card.handle}/result`}
+          />
         ) : (
           <p className="notice">
             Execution {card.kind === 'failed' ? 'failed' : 'was skipped'}. No grade can be saved.
@@ -260,7 +267,13 @@ export function BlindGrading() {
       }
     >
       <div className="grading-start-form">
-        <Input aria-label="Your name (optional)" placeholder="Your name" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
+        <Input
+          aria-label="Your name (optional)"
+          placeholder="Your name"
+          maxLength={120}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
         <Button variant="primary" disabled={busy} onClick={() => void start(invitation.reviewId)}>
           Start
         </Button>
@@ -278,41 +291,77 @@ export function BlindGrading() {
       )}
       <header className={session ? 'grading-session-head' : 'page-head grading-overview-head'}>
         {session && !params.has('shared') && (
-          <IconButton icon="prev" label={runId ? 'Back to gradings' : 'Back to runs'} tooltip
+          <IconButton
+            icon="prev"
+            label={runId ? 'Back to gradings' : 'Back to runs'}
+            tooltip
             disabled={pending.size > 0}
-            onClick={() => location.assign(runId ? `?view=grading&run=${runId}` : '?view=runs')} />
+            onClick={() => location.assign(runId ? `?view=grading&run=${runId}` : '?view=runs')}
+          />
         )}
         <div className="grading-heading">
           <div className="actions">
             <h1>{session ? lifecycle?.graderName || 'Anonymous grading' : 'Grading'}</h1>
-            {session && <Badge tone={submitted ? 'success' : 'accent'} icon={submitted ? 'passed' : 'running'} size="sm">
-              {submitted ? 'Submitted' : 'In progress'}
-            </Badge>}
+            {session && (
+              <Badge tone={submitted ? 'success' : 'accent'} icon={submitted ? 'passed' : 'running'} size="sm">
+                {submitted ? 'Submitted' : 'In progress'}
+              </Badge>
+            )}
           </div>
           <div className="grading-suite muted">
             <Icon name="nav-suites" size={14} />
-            {run ? <a href={`/?view=suites&suite=${run.suiteId}`}>{run.title}</a> : session?.title ?? invitation?.title}
+            {run ? (
+              <a href={`/?view=suites&suite=${run.suiteId}`}>{run.title}</a>
+            ) : (
+              (session?.title ?? invitation?.title)
+            )}
             {run && <span className="monospace">Rev {run.revision}</span>}
           </div>
         </div>
         {!session && invitation && (
           <div className="actions">
-            <Button icon={copied ? 'check' : 'share'} className="grading-copy"
-              onClick={() => void navigator.clipboard.writeText(`${location.origin}/?view=grading&review=${invitation.reviewId}`)
-                .then(() => setCopied(true)).catch(() => setError('Could not copy the grading link.'))}>
+            <Button
+              icon={copied ? 'check' : 'share'}
+              className="grading-copy"
+              onClick={() =>
+                void navigator.clipboard
+                  .writeText(`${location.origin}/?view=grading&review=${invitation.reviewId}`)
+                  .then(() => setCopied(true))
+                  .catch(() => setError('Could not copy the grading link.'))
+              }
+            >
               {copied ? 'Link copied' : 'Copy grading link'}
             </Button>
             {overview.length > 0 && startButton}
           </div>
         )}
-        {session && <div className="grading-session-actions">
-          <div className="grading-progress">
-            <span className="small muted"><b>{done}</b> of <b>{total}</b> tasks graded</span>
-            <ProgressBar value={done} max={total || 1} tone={submitted ? 'success' : undefined} label="Grading progress" />
+        {session && (
+          <div className="grading-session-actions">
+            <div className="grading-progress">
+              <span className="small muted">
+                <b>{done}</b> of <b>{total}</b> tasks graded
+              </span>
+              <ProgressBar
+                value={done}
+                max={total || 1}
+                tone={submitted ? 'success' : undefined}
+                label="Grading progress"
+              />
+            </div>
+            {submitted ? (
+              <span className="small muted">Submitted {shortDateTime(lifecycle!.submittedAt!)}</span>
+            ) : (
+              <Button
+                variant="primary"
+                icon="check"
+                disabled={pending.size > 0 || busy}
+                onClick={() => setSubmitOpen(true)}
+              >
+                Submit grading
+              </Button>
+            )}
           </div>
-          {submitted ? <span className="small muted">Submitted {shortDateTime(lifecycle!.submittedAt!)}</span> :
-            <Button variant="primary" icon="check" disabled={pending.size > 0 || busy} onClick={() => setSubmitOpen(true)}>Submit grading</Button>}
-        </div>}
+        )}
       </header>
       <Notice error={error} />
       {error.includes('progress could not be refreshed') && (
@@ -331,16 +380,46 @@ export function BlindGrading() {
                     <th>Started</th>
                     <th>Progress</th>
                     <th>Status</th>
-                    <th><span className="screen-reader-only">Actions</span></th>
+                    <th>
+                      <span className="screen-reader-only">Actions</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {overview.map((g) => (
                     <tr key={g.id}>
-                      <td><span className="grading-name"><span className="grader-avatar"><Icon name="grader" /></span><b>{g.graderName || 'Anonymous'}</b>{g.own && <span className="grading-you">You</span>}</span></td>
+                      <td>
+                        <span className="grading-name">
+                          <span className="grader-avatar">
+                            <Icon name="grader" />
+                          </span>
+                          <b>{g.graderName || 'Anonymous'}</b>
+                          {g.own && <span className="grading-you">You</span>}
+                        </span>
+                      </td>
                       <td>{shortDateTime(g.createdAt)}</td>
-                      <td><div className="grading-row-progress"><span><b>{g.gradedTasks}</b> of <b>{g.totalTasks}</b> tasks</span><ProgressBar value={g.gradedTasks} max={g.totalTasks || 1} tone={g.submittedAt ? 'success' : undefined} label="Tasks graded" /></div></td>
-                      <td><Badge tone={g.submittedAt ? 'success' : 'accent'} icon={g.submittedAt ? 'passed' : 'running'} size="sm">{g.submittedAt ? 'Submitted' : 'In progress'}</Badge></td>
+                      <td>
+                        <div className="grading-row-progress">
+                          <span>
+                            <b>{g.gradedTasks}</b> of <b>{g.totalTasks}</b> tasks
+                          </span>
+                          <ProgressBar
+                            value={g.gradedTasks}
+                            max={g.totalTasks || 1}
+                            tone={g.submittedAt ? 'success' : undefined}
+                            label="Tasks graded"
+                          />
+                        </div>
+                      </td>
+                      <td>
+                        <Badge
+                          tone={g.submittedAt ? 'success' : 'accent'}
+                          icon={g.submittedAt ? 'passed' : 'running'}
+                          size="sm"
+                        >
+                          {g.submittedAt ? 'Submitted' : 'In progress'}
+                        </Badge>
+                      </td>
                       <td>
                         <Button
                           size="sm"
@@ -395,7 +474,10 @@ export function BlindGrading() {
                   children: c.tasks.map((t) => ({
                     id: t.handle,
                     label: t.title,
-                    status: t.progress.graded > 0 && t.progress.ungraded === 0 && t.progress.skipped === 0 ? 'passed' : 'queued',
+                    status:
+                      t.progress.graded > 0 && t.progress.ungraded === 0 && t.progress.skipped === 0
+                        ? 'passed'
+                        : 'queued',
                   })),
                 }))}
                 selectedId={task.handle}
@@ -407,62 +489,66 @@ export function BlindGrading() {
               />
             </nav>
             <div className="grading-right">
-            <div className="grading-task">
-              <div className="grading-task-head">
-                <div className="grading-task-description">
-                  <TaskTypeTag type={task.kind === 'browser-scenario' ? 'browser-use' : task.kind} />
-                  <h2>{task.title}</h2>
-                  <p className="task-prompt muted">{task.prompt}</p>
+              <div className="grading-task">
+                <div className="grading-task-head">
+                  <div className="grading-task-description">
+                    <TaskTypeTag type={task.kind === 'browser-scenario' ? 'browser-use' : task.kind} />
+                    <h2>{task.title}</h2>
+                    <p className="task-prompt muted">{task.prompt}</p>
+                  </div>
+                  <Segmented
+                    label="Grading layout"
+                    options={[
+                      { value: 'single', label: 'One at a time', icon: 'layout-single' },
+                      { value: 'compare', label: 'Compare', icon: 'layout-side' },
+                    ]}
+                    value={layout}
+                    onChange={(value) => {
+                      if (!pending.size) {
+                        if (value === 'compare' && left === right) setRight(left === 0 ? 1 : 0);
+                        setLayout(value);
+                      }
+                    }}
+                  />
                 </div>
-                <Segmented
-                  label="Grading layout"
-                  options={[
-                    { value: 'single', label: 'One at a time', icon: 'layout-single' },
-                    { value: 'compare', label: 'Compare', icon: 'layout-side' },
-                  ]}
-                  value={layout}
-                  onChange={(value) => {
-                    if (!pending.size) {
-                      if (value === 'compare' && left === right) setRight(left === 0 ? 1 : 0);
-                      setLayout(value);
+                {sharedInputs.shared && (
+                  <section className="grading-shared-inputs" aria-label="Original input">
+                    <h3>Original input</h3>
+                    {sharedInputs.inputs.map((file) => (
+                      <ResultFile key={file.download.url} file={file} />
+                    ))}
+                  </section>
+                )}
+                <div className={`grading-panels ${layout === 'compare' && task.cards.length > 1 ? 'compare' : ''}`}>
+                  {panel(left, right, setLeft)}
+                  {layout === 'compare' && task.cards.length > 1 && panel(right, left, setRight)}
+                </div>
+              </div>
+              <footer className="sticky-footer">
+                <div className="actions">
+                  <Button
+                    icon="prev"
+                    disabled={index <= 0 || busy || pending.size > 0}
+                    onClick={() =>
+                      void loadTask(session.id, flat[index - 1]!.handle).catch((e) => setError(errorMessage(e)))
                     }
-                  }}
-                />
-              </div>
-              {sharedInputs.shared && <section className="grading-shared-inputs" aria-label="Original input">
-                <h3>Original input</h3>
-                {sharedInputs.inputs.map((file) => <ResultFile key={file.download.url} file={file} />)}
-              </section>}
-              <div className={`grading-panels ${layout === 'compare' && task.cards.length > 1 ? 'compare' : ''}`}>
-                {panel(left, right, setLeft)}
-                {layout === 'compare' && task.cards.length > 1 && panel(right, left, setRight)}
-              </div>
-            </div>
-          <footer className="sticky-footer">
-            <div className="actions">
-              <Button
-                icon="prev"
-                disabled={index <= 0 || busy || pending.size > 0}
-                onClick={() =>
-                  void loadTask(session.id, flat[index - 1]!.handle).catch((e) => setError(errorMessage(e)))
-                }
-              >
-                Previous task
-              </Button>
-              <span className="muted">
-                {index + 1} / {flat.length}
-              </span>
-              <Button
-                icon="next"
-                disabled={index >= flat.length - 1 || busy || pending.size > 0}
-                onClick={() =>
-                  void loadTask(session.id, flat[index + 1]!.handle).catch((e) => setError(errorMessage(e)))
-                }
-              >
-                Next task
-              </Button>
-            </div>
-          </footer>
+                  >
+                    Previous task
+                  </Button>
+                  <span className="muted">
+                    {index + 1} / {flat.length}
+                  </span>
+                  <Button
+                    icon="next"
+                    disabled={index >= flat.length - 1 || busy || pending.size > 0}
+                    onClick={() =>
+                      void loadTask(session.id, flat[index + 1]!.handle).catch((e) => setError(errorMessage(e)))
+                    }
+                  >
+                    Next task
+                  </Button>
+                </div>
+              </footer>
             </div>
           </div>
         </>

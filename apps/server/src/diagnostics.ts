@@ -22,7 +22,8 @@ export const logFailure: FailureLog = (record) => {
 export function describeError(error: unknown): ErrorSummary {
   if (!(error instanceof Error)) return { type: 'NonError', frames: [] };
   const type = error.constructor.name;
-  const code = 'code' in error && typeof error.code === 'string' && /^[A-Z0-9_]{1,64}$/.test(error.code) ? error.code : undefined;
+  const code =
+    'code' in error && typeof error.code === 'string' && /^[A-Z0-9_]{1,64}$/.test(error.code) ? error.code : undefined;
   return { type: /^\w{1,64}$/.test(type) ? type : 'Error', ...(code ? { code } : {}), frames: stackFrames(error) };
 }
 
@@ -35,7 +36,10 @@ function stackFrames(error: Error) {
     .slice(start + error.message.length)
     .split('\n')
     .flatMap((line) => {
-      const frame = /^\s+at (?:(?:async )?([\w$.<> ]{1,120}) (?:\[as [\w$.]+\] )?\()?(?:async )?((?:file:\/\/|node:|\/)[^()]*?):(\d+):(\d+)\)?$/.exec(line);
+      const frame =
+        /^\s+at (?:(?:async )?([\w$.<> ]{1,120}) (?:\[as [\w$.]+\] )?\()?(?:async )?((?:file:\/\/|node:|\/)[^()]*?):(\d+):(\d+)\)?$/.exec(
+          line,
+        );
       if (!frame) return [];
       const [, name, file = '', row, column] = frame;
       return [`${name ? `${name} ` : ''}${sourceName(file)}:${row}:${column}`];
@@ -46,5 +50,8 @@ function stackFrames(error: Error) {
 /** Installation directories can name users and hosts; keep only the part inside the repository or bundle. */
 function sourceName(file: string) {
   if (file.startsWith('node:')) return file;
-  return /\/((?:apps|packages|scripts|node_modules)\/(?!.*\/node_modules\/).*)$/.exec(file)?.[1] ?? file.slice(file.lastIndexOf('/') + 1);
+  return (
+    /\/((?:apps|packages|scripts|node_modules)\/(?!.*\/node_modules\/).*)$/.exec(file)?.[1] ??
+    file.slice(file.lastIndexOf('/') + 1)
+  );
 }

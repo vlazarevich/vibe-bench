@@ -56,7 +56,11 @@ function answerClaudeModels() {
 async function runTask() {
   const prompt = readFileSync(0, 'utf8');
   const model = option('--model');
-  const effort = option('--effort') ?? option('--variant') ?? /model_reasoning_effort="(.*)"/.exec(option('-c') ?? '')?.[1] ?? 'auto';
+  const effort =
+    option('--effort') ??
+    option('--variant') ??
+    /model_reasoning_effort="(.*)"/.exec(option('-c') ?? '')?.[1] ??
+    'auto';
   const task = prompt.split('\n\nTask kind: ')[0];
   const control = () => readControl(process.env.SIMULATOR_CONTROL);
   while (isHeld(control(), process.cwd())) await setTimeout(200);
