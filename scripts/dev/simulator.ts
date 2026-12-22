@@ -46,10 +46,17 @@ export type Control = {
   link: 'up' | 'down';
   /** Harnesses whose provider returns errors. */
   failing: HarnessName[];
-  /** Task prompts whose answers wait until they are removed from this list. */
+  /** Attempts whose answers wait until they are removed from this list. */
   held: string[];
+  /** While a scenario creates a run, whose attempts have no IDs yet, only these runs are answered. */
+  onlyRuns: string[] | null;
 };
-export const calm: Control = { link: 'up', failing: [], held: [] };
+export const calm: Control = { link: 'up', failing: [], held: [], onlyRuns: null };
+/** Whether the attempt with this workspace has to wait. The path is the runner's own, `work/<run>/<attempt>/workspace`. */
+export function isHeld({ held, onlyRuns }: Control, workspace: string) {
+  const [, run, attempt] = /\/work\/([^/]+)\/([^/]+)\/workspace(?:\/|$)/.exec(workspace) ?? [];
+  return run !== undefined && attempt !== undefined && (held.includes(attempt) || (onlyRuns !== null && !onlyRuns.includes(run)));
+}
 export function readControl(path: string | undefined): Control {
   if (!path) return calm;
   try {

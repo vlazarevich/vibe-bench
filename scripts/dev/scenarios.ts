@@ -210,8 +210,8 @@ const arrivingResults: Scenario = {
         const chosen = models(world, tasks, ['codex', 'claude']);
         // Answers can be held for this long before they count as timeouts.
         const entrants = chosen.map((model, index) => entrant(stableId(world.requestId, index), model, 3_600_000));
-        const held = tasks.slice(1).map((task) => task.prompt);
-        setControl(world, { held });
+        // The runner may take the run before its attempts are known here.
+        setControl(world, { onlyRuns: world.before.runs.map((run) => run.id) });
         const run = await world.client.post('/api/configured-runs', RunSchema, {
           requestId: world.requestId,
           contentId: content.contentId,
@@ -221,6 +221,7 @@ const arrivingResults: Scenario = {
           source: 'live',
         });
         world.memory.run = run.runId;
+        setControl(world, { onlyRuns: null, held: run.attempts.filter((attempt) => attempt.taskId !== tasks[0]!.id).map((attempt) => attempt.attemptId) });
         const free = !needWorkingRunner(world).length && !needIdle(world).length;
         if (free) await until(async () => (await terminal(world, run.runId)).length >= chosen.length, 60, 'The first results did not arrive.');
         return {
@@ -250,7 +251,7 @@ const arrivingResults: Scenario = {
       async act(world) {
         const id = world.memory.run!;
         const run = runOf(world.before, id);
-        setControl(world, { held: [] });
+        setControl(world, { held: [], onlyRuns: null });
         const total = run?.attempts.length ?? 0;
         const stopped = !run || !unfinished(run);
         const offline = !stopped && world.control.link === 'down';

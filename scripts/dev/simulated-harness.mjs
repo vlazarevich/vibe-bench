@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout } from 'node:timers/promises';
-import { executableVersion, readControl, simulate, simulatedModels } from './simulator.ts';
+import { executableVersion, isHeld, readControl, simulate, simulatedModels } from './simulator.ts';
 
 const [harness, ...args] = process.argv.slice(2);
 const print = (value) => process.stdout.write(`${typeof value === 'string' ? value : JSON.stringify(value)}\n`);
@@ -59,7 +59,7 @@ async function runTask() {
   const effort = option('--effort') ?? option('--variant') ?? /model_reasoning_effort="(.*)"/.exec(option('-c') ?? '')?.[1] ?? 'auto';
   const task = prompt.split('\n\nTask kind: ')[0];
   const control = () => readControl(process.env.SIMULATOR_CONTROL);
-  while (control().held.includes(task)) await setTimeout(200);
+  while (isHeld(control(), process.cwd())) await setTimeout(200);
   if (control().failing.includes(harness)) return fail(`${harness}: provider returned 503 Service Unavailable\n`);
   const answer = simulate({
     harness,

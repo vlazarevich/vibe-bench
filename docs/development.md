@@ -72,7 +72,7 @@ scripts/dev.sh scenario next runner-outage
 
 `run <name> --all` applies every step. Different scenarios can be in progress together, in any order, and can be repeated once finished. They work on either preparation, and on your own suites and runs where these meet the needs.
 
-Each step compares the result with the state before it, including that unrelated records did not change, and exits with 1 if anything differs. If something it needs is missing, it says what and changes nothing. An interrupted step is repeated by `next`. Work that you or the runner do while a step runs is reported as a difference.
+Each step compares the result with the state before it, including that unrelated records did not change, and exits with 1 if anything differs. If something it needs is missing, it says what and changes nothing. An interrupted step is repeated by `next`, and other steps wait until it is finished. Work that you or the runner do while a step runs is reported as a difference.
 
 `scenario history` shows the initial state (source revision, dataset version, random seed, digest) and each step's inputs, checks, and duration. `--json` prints it for tools. Steps choose suites, runs, and models from the random seed and their position in the history, so the same steps from the same start make the same choices. Changes made between steps are listed, but not how to repeat them.
 

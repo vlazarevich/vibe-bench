@@ -78,20 +78,32 @@ function changes(before: Record<string, string>, after: Record<string, string>) 
   ];
 }
 
-/** Records outside the step must be as they were. Runs that were in progress may gain results but lose none. */
-function untouched(before: Observation, after: Observation, touched: string[]): Check {
+type Run = Observation['runs'][number];
+/** Whether the runner's normal work explains the difference. It adds results, and never cancels or alters anything. */
+function progressed(before: Run, after: Run) {
+  const fixed = ({ state: _, startedAt: __, finishedAt: ___, tasks, canGrade: ____, preparation: _____, attempts, ...rest }: Run) => ({ ...rest, total: tasks.total, attempts: attempts.map((attempt) => attempt.attemptId) });
+  return (
+    digest(fixed(before)) === digest(fixed(after)) &&
+    after.state !== 'cancelled' &&
+    !(before.state === 'running' && after.state === 'queued') &&
+    (before.startedAt === null || before.startedAt === after.startedAt) &&
+    (before.preparation === null || digest(before.preparation) === digest(after.preparation)) &&
+    before.attempts.every((attempt, index) => attempt.state.kind !== 'terminal' || digest(attempt) === digest(after.attempts[index]))
+  );
+}
+/** Records outside the step must be as they were, except that runs in progress may continue. */
+export function untouched(before: Observation, after: Observation, touched: string[]): Check {
   const [old, now] = [records(before), records(after)];
-  const progressing = new Map(before.runs.filter((run) => ['queued', 'running'].includes(run.state)).map((run) => [run.id as string, run]));
   const differences: string[] = [];
   let compared = 0;
   for (const [name, { id, value }] of old) {
     if (touched.includes(id)) continue;
     compared++;
     const current = [...now.values()].find((item) => item.id === id);
-    const progress = progressing.get(id);
-    const same = progress
-      ? progress.attempts.every((attempt) => attempt.state.kind !== 'terminal' || digest(after.runs.find((run) => run.id === id)?.attempts.find((item) => item.attemptId === attempt.attemptId)) === digest(attempt))
-      : current !== undefined && digest(current.value) === digest(value);
+    const [run, later] = [before.runs, after.runs].map((list) => list.find((item) => item.id === id));
+    const same =
+      current !== undefined &&
+      (digest(current.value) === digest(value) || (run !== undefined && later !== undefined && ['queued', 'running'].includes(run.state) && progressed(run, later)));
     if (!same) differences.push(name);
   }
   for (const [name, { id }] of now) if (!touched.includes(id) && ![...old.values()].some((item) => item.id === id)) differences.push(`${name} appeared`);
@@ -193,6 +205,11 @@ export async function nextStep(session: Session, name: string | undefined) {
   return advance(session, journal, active[0]!);
 }
 
+/** An interrupted step is judged against the state it started from, which another step would change. */
+const needNoneUnfinished = (journal: Journal, scenario: Scenario) =>
+  journal.history.flatMap((entry) =>
+    entry.kind === 'step' && entry.seconds === undefined && entry.scenario !== scenario.name ? [`"${entry.title}" was interrupted. Finish it with scripts/dev.sh scenario next ${entry.scenario}.`] : [],
+  );
 async function advance(session: Session, journal: Journal, active: Active) {
   const { root } = session.client.environment;
   const { print } = session;
@@ -209,7 +226,7 @@ async function advance(session: Session, journal: Journal, active: Active) {
   const position = interrupted < 0 ? journal.history.filter((entry) => entry.kind === 'step').length : journal.history.slice(0, interrupted).filter((entry) => entry.kind === 'step').length;
   const current = await world(session, before, active, position);
   if (scenario.controlsNetwork) current.control = start.control;
-  const missing = step.needs(current);
+  const missing = [...needNoneUnfinished(journal, scenario), ...step.needs(current)];
   if (missing.length) {
     if (interrupted < 0 && !journal.active.includes(active)) await writeJournal(root, journal);
     throw new DevError(`${scenario.name} cannot continue with "${step.title}" yet. Nothing was changed.\n${missing.map((need) => `  - ${need}`).join('\n')}`);
@@ -263,7 +280,7 @@ export async function showStatus(root: string, session: Session | undefined, pri
   else {
     print(`Mode: ${dashboard.mode}. Runner: ${(await running(root, 'runner')) ? 'running' : 'stopped'}${disconnected(root, dashboard.mode) ? ', disconnected from the dashboard' : ''}.`);
     if (control.failing.length) print(`Simulated provider errors: ${control.failing.join(', ')}.`);
-    if (control.held.length) print(`Simulated answers held back: ${control.held.length} tasks.`);
+    if (control.held.length) print(`Simulated answers held back: ${control.held.length} attempts.`);
   }
   if (!journal?.active.length) print('No scenario is in progress.');
   // Status only looks. What changed is recorded by the next step.
@@ -279,7 +296,7 @@ export async function showStatus(root: string, session: Session | undefined, pri
     }
     print(`Next: ${step.title}`);
     if (before && session && dashboard?.mode !== 'live') {
-      const missing = step.needs(await world(session, before, active, 0));
+      const missing = [...needNoneUnfinished(journal!, scenario), ...step.needs(await world(session, before, active, 0))];
       for (const need of missing) print(`  needs: ${need}`);
       if (!missing.length) print(`  ready: scripts/dev.sh scenario next ${scenario.name}`);
     }

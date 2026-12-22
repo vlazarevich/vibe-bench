@@ -9,7 +9,7 @@ import { parseEnv, promisify } from 'node:util';
 import { DashboardClient } from '../scripts/dev/client.ts';
 import { devPaths, portAvailable, readEnvironment, readState, writeState, type Environment } from '../scripts/dev/environment.ts';
 import { seed } from '../scripts/dev/seed.ts';
-import { writeControl } from '../scripts/dev/simulator.ts';
+import { calm, writeControl } from '../scripts/dev/simulator.ts';
 import { copyRepository } from './dev-copies.ts';
 import { GradingOverview } from '../packages/contracts/src/blind-grading.ts';
 import { ConfiguredRunView } from '../packages/contracts/src/configured-runs.ts';
@@ -229,8 +229,7 @@ test('an interrupted workflow continues its own records, and a direct load is re
 
   // Someone's own run occupies the runner until its model answers.
   const { snapshot } = await client.get(`/api/configured-runs/${first!.id}`, ConfiguredRunView);
-  const prompts = snapshot.content.definition.categories.flatMap((category) => category.tasks.map((task) => task.prompt));
-  writeControl(devPaths(other).control, { link: 'up', failing: [], held: prompts });
+  writeControl(devPaths(other).control, { ...calm, onlyRuns: [] });
   const own = await client.post('/api/configured-runs', ConfiguredRunView, {
     requestId: crypto.randomUUID(), contentId: snapshot.content.contentId, runtimeId: snapshot.runtimeId, selection: { kind: 'all' }, entrants: snapshot.entrants, source: 'live',
   });
@@ -241,7 +240,7 @@ test('an interrupted workflow continues its own records, and a direct load is re
   expect(refused.stderr).toContain('Nothing was loaded');
   expect(await client.get('/api/dashboard/runs', DashboardRuns)).toHaveLength(2);
   expect((await client.get(`/api/configured-runs/${first!.id}/gradings`, GradingOverview)).filter((entry) => entry.submittedAt)).toEqual([]);
-  writeControl(devPaths(other).control, { link: 'up', failing: [], held: [] });
+  writeControl(devPaths(other).control, calm);
   await expect.poll(ownState, { timeout: 40_000 }).toBe('done');
 
   await ok(other, 'seed');

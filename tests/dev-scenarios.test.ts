@@ -11,8 +11,10 @@ import { devPaths, readEnvironment } from '../scripts/dev/environment.ts';
 import { ConfiguredRunView } from '../packages/contracts/src/configured-runs.ts';
 import { DashboardRuns } from '../packages/contracts/src/dashboard.ts';
 import { copyRepository } from './dev-copies.ts';
+import type { Observation } from '../scripts/dev/observe.ts';
+import { untouched } from '../scripts/dev/scenario-engine.ts';
 import { runs, suites } from '../scripts/dev/dataset.ts';
-import { RatingControl, TaskKind } from '../packages/contracts/src/suites.ts';
+import { RatingControl, SuiteList, SuiteView, TaskKind } from '../packages/contracts/src/suites.ts';
 
 /** One environment is loaded directly and the other prepared by the real runner. Both then run scenarios. */
 let directory: string;
@@ -141,11 +143,45 @@ test('an interrupted step continues where it stopped', async () => {
   child.kill('SIGKILL');
   await exited;
   expect(await ok(direct, 'scenario', 'status')).toContain('not finished');
+  await refused(direct, 'run partial-grading', 'scenario next runner-outage');
   expect(await scenario(direct, 'next runner-outage')).toContain('step 1 of 2');
+  await scenario(direct, 'run partial-grading --all');
+
+  // Someone's own runs of the same tasks, queued ahead of a scenario's, are never held back.
+  const client = new DashboardClient((await readEnvironment(direct, direct))!);
+  const [latest] = await client.get('/api/dashboard/runs', DashboardRuns);
+  const own: string[] = [];
+  for (const { suiteId } of await client.get('/api/suites', SuiteList)) {
+    const { content, assessment } = await client.get(`/api/suites/${suiteId}`, SuiteView);
+    if (assessment.kind !== 'ready') continue;
+    const tasks = content.definition.categories.flatMap((category) => category.tasks).filter((task) => task.kind !== 'browser-scenario').slice(0, 3);
+    const run = await client.post('/api/configured-runs', ConfiguredRunView, {
+      requestId: crypto.randomUUID(), contentId: content.contentId, runtimeId: latest!.runtimeId, selection: { kind: 'subset', categoryIds: [], taskIds: tasks.map((task) => task.id) }, entrants: latest!.entrants.slice(0, 1), source: 'live',
+    });
+    own.push(run.runId);
+  }
+  expect(own.length).toBeGreaterThan(1);
+  expect(await scenario(direct, 'run arriving-results')).toContain('The run waits until the runner is free');
   await scenario(direct, 'next runner-outage');
-  const steps = (await history(direct)).history.filter((entry) => entry.kind === 'step').slice(-2);
-  expect(steps).toMatchObject([{ scenario: 'runner-outage', step: 1, seconds: expect.any(Number) }, { scenario: 'runner-outage', step: 2 }]);
-}, 60_000);
+  const states = async () => (await client.get('/api/dashboard/runs', DashboardRuns)).filter((run) => own.includes(run.id)).map((run) => ['queued', 'running'].includes(run.state));
+  await expect.poll(states, { timeout: 60_000, interval: 500 }).toEqual(own.map(() => false));
+  await scenario(direct, 'next arriving-results');
+}, 180_000);
+
+test('unrelated runs may progress during a step, but not be cancelled or lose results', () => {
+  const attempt = (id: string, kind: string) => ({ attemptId: id, state: { kind } });
+  const run = (state: string, attempts: unknown[], rest = {}) => ({ id: 'run', number: 1, state, title: 'Suite', startedAt: null, finishedAt: null, canGrade: false, preparation: null, tasks: { total: 2, ran: 0, passed: 0 }, attempts, ...rest });
+  const look = (value: unknown) => ({ suites: [], gradings: [], results: [], runtimes: [], runs: [value] }) as unknown as Observation;
+  const met = (before: unknown, after: unknown) => untouched(look(before), look(after), []).met;
+  const queued = run('queued', [attempt('a', 'queued'), attempt('b', 'queued')]);
+  const running = run('running', [attempt('a', 'terminal'), attempt('b', 'queued')], { startedAt: 'now' });
+  expect(met(queued, running)).toBe(true);
+  expect(met(running, run('done', [attempt('a', 'terminal'), attempt('b', 'terminal')], { startedAt: 'now' }))).toBe(true);
+  expect(met(queued, run('cancelled', queued.attempts))).toBe(false);
+  expect(met(running, run('running', [attempt('a', 'queued'), attempt('b', 'queued')], { startedAt: 'now' }))).toBe(false);
+  expect(met(queued, { ...queued, title: 'Other' })).toBe(false);
+  expect(met(run('done', []), run('failed', []))).toBe(false);
+});
 
 test('the history identifies its start, its steps, and work done outside them', async () => {
   const client = new DashboardClient((await readEnvironment(direct, direct))!);
@@ -158,7 +194,7 @@ test('the history identifies its start, its steps, and work done outside them', 
   const recorded = await history(direct);
   expect(recorded.initial).toMatchObject({ randomSeed: 59, dataset: { version: 1 } });
   expect(recorded.initial.revision).toMatch(/^[a-f0-9]{40}/);
-  const added = runs.length + 4;
+  const added = latest!.number + 1;
   expect(recorded.history).toContainEqual(expect.objectContaining({ kind: 'other-changes', changes: [`run #${added} added`] }));
   const steps = recorded.history.filter((entry) => entry.kind === 'step');
   expect(steps.at(-1)).toMatchObject({ scenario: 'partial-grading', step: 2, inputs: expect.any(Object), seconds: expect.any(Number), startedAt: expect.any(String) });
