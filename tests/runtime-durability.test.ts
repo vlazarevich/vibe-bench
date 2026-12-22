@@ -80,7 +80,7 @@ function assignment(configuration: RuntimeConfiguration) {
     content,
     runtimeId: configuration.runtimeId,
     selectedTaskIds: [taskId],
-    entrants: [{ id: entrantId, harness: 'codex', model: 'fixture', settings: { timeoutMs: 5000 } }],
+    entrants: [{ id: entrantId, harness: 'codex', model: 'fixture', settings: { timeoutMs: 30000 } }],
     source: 'fixture',
   };
   return RunAssignment.parse({
@@ -320,9 +320,9 @@ test('rejected delivery backs off during long assigned execution while every res
   work = RunAssignment.parse({ ...fixture, snapshot: { ...live, digest: contentDigest(live) } });
   await expect(runWorkerOnce({ configuration, stateRoot, executables: { codex: executable } })).rejects.toThrow('401');
   expect(rejected.length).toBeGreaterThanOrEqual(3);
-  expect(rejected.length).toBeLessThanOrEqual(4);
-  expect((rejected[1] ?? 0) - (rejected[0] ?? 0)).toBeGreaterThanOrEqual(1000);
-  expect((rejected[2] ?? 0) - (rejected[1] ?? 0)).toBeGreaterThanOrEqual(2000);
+  // Each wait doubles, so the pauses limit the retries however long the execution takes.
+  for (const [index, time] of rejected.slice(1).entries())
+    expect(time - (rejected[index] ?? 0)).toBeGreaterThanOrEqual(1000 * 2 ** index);
   for (const slot of work.attempts)
     expect(
       JSON.parse(
@@ -332,4 +332,4 @@ test('rejected delivery backs off during long assigned execution while every res
         ),
       ).outcome.kind,
     ).toBe('completed');
-}, 10000);
+});

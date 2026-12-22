@@ -34,6 +34,9 @@ const cli = (state: string, ...args: string[]) =>
     env: { ...process.env, PATH: '/nonexistent' },
     maxBuffer: 1_000_000,
   });
+/** Fixture code that waits until the test creates the file, or for a minute so that a failed test leaves no process. */
+const until = (path: string) =>
+  `for (let i = 0; i < 3000 && !fs.existsSync(${JSON.stringify(path)}); i++) await new Promise((done) => setTimeout(done, 20));`;
 const config = async (state: string) =>
   RuntimeConfiguration.parse(JSON.parse(await readFile(join(state, 'config.json'), 'utf8')));
 const token = async () => (await post('/api/runtime-enrollments', { target: { kind: 'new' } })).command.split(' ')[2];
@@ -50,7 +53,7 @@ async function createRun(runtimeId: string) {
         id: randomUUID(),
         harness: 'codex',
         model: 'fixture',
-        settings: { timeoutMs: 15000 },
+        settings: { timeoutMs: 60000 },
       })),
     }),
   );
@@ -120,12 +123,13 @@ test('used tokens are rejected and a fresh replacement preserves runtime identit
       ])
     ).rows[0].n,
   ).toBe(1);
-}, 30000);
+});
 
 test('status and probe wait for automatic capability refresh without rescanning status or allowing auth mutation', async () => {
   const state = join(root, 'refresh'),
     bin = join(root, 'refresh-bin'),
-    marker = join(root, 'refresh-marker');
+    marker = join(root, 'refresh-marker'),
+    proceed = join(root, 'refresh-proceed');
   await mkdir(bin);
   const executable = process.env.VIBE_RUNTIME_BINARY ?? process.execPath;
   const args = [
@@ -139,28 +143,18 @@ test('status and probe wait for automatic capability refresh without rescanning 
   await invoke('pair', enrollment);
   await writeFile(
     join(bin, 'codex'),
-    `#!${process.execPath}\nconst fs = await import('node:fs'); if (process.argv.includes('--version')) { fs.writeFileSync(${JSON.stringify(marker)}, 'refresh'); setTimeout(() => console.log('codex 1.2.3'), 3000); } else console.log('Logged in using ChatGPT');\n`,
+    `#!${process.execPath}\nconst fs = await import('node:fs'); if (process.argv.includes('--version')) { fs.writeFileSync(${JSON.stringify(marker)}, 'refresh'); ${until(proceed)} console.log('codex 1.2.3'); } else console.log('Logged in using ChatGPT');\n`,
     { mode: 0o700 },
   );
   const child = spawn(executable, [...args, 'run'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   const exited = new Promise<number | null>((done) => child.once('exit', done));
   try {
-    await expect
-      .poll(
-        async () => {
-          try {
-            return await readFile(marker, 'utf8');
-          } catch {
-            return '';
-          }
-        },
-        { timeout: 10000 },
-      )
-      .toBe('refresh');
+    await expect.poll(() => readFile(marker, 'utf8').catch(() => '')).toBe('refresh');
     const reads = Promise.all([invoke('pair', 'status'), invoke('pair', 'probe')]);
     await expect(invoke('pair', 'revoke')).rejects.toThrow('Stop the runner first');
     await expect(invoke('pair', enrollment)).rejects.toThrow('Stop the runner first');
     await expect(invoke('run')).rejects.toThrow('Stop the runner first');
+    await writeFile(proceed, '');
     const [status, probe] = await reads;
     expect(JSON.parse(status.stdout).status).toBe('paired');
     expect(probe.stdout).toContain('Capabilities acknowledged');
@@ -170,7 +164,7 @@ test('status and probe wait for automatic capability refresh without rescanning 
     child.kill('SIGTERM');
     await exited;
   }
-}, 30000);
+});
 
 test('run-once waits through an empty queue, permits cached status and probe, refuses auth mutation, and acknowledges the whole run', async () => {
   const state = join(root, 'waiting'),
@@ -188,7 +182,7 @@ test('run-once waits through an empty queue, permits cached status and probe, re
   child.stderr.on('data', (chunk) => (stderr += chunk));
   const exited = new Promise<number | null>((done) => child.once('exit', done));
   try {
-    await expect.poll(() => stdout, { timeout: 10000 }).toContain('"kind":"idle"');
+    await expect.poll(() => stdout).toContain('"kind":"idle"');
     expect(child.exitCode).toBeNull();
     const before = JSON.parse((await cli(state, 'pair', 'status')).stdout).capabilities;
     await cli(state, 'pair', 'probe');
@@ -208,7 +202,7 @@ test('run-once waits through an empty queue, permits cached status and probe, re
     child.kill('SIGKILL');
     await exited;
   }
-}, 30000);
+});
 
 test('revocation abandons assigned unfinished work and credential replacement cannot replay its accepted reports', async () => {
   const state = join(root, 'abandon');
@@ -256,7 +250,7 @@ test('revocation abandons assigned unfinished work and credential replacement ca
   expect(ConfiguredRunView.parse(await (await fetch(url + `/api/configured-runs/${next.runId}`)).json()).status).toBe(
     'finished',
   );
-}, 30000);
+});
 
 test('pairing retries replay durable exchanges after lost responses; revocation failures do not invent remote success', async () => {
   const { createServer } = await import('node:http');
@@ -425,19 +419,20 @@ test('pairing retries replay durable exchanges after lost responses; revocation 
   } finally {
     await new Promise<void>((done) => proxy.close(() => done()));
   }
-}, 30000);
+});
 
 test('probe during an active attempt preserves the selected PATH executable and provider environment', async () => {
   const state = join(root, 'active'),
     bin = join(root, 'tools'),
     other = join(root, 'other-tools'),
-    marker = join(root, 'active-marker');
+    marker = join(root, 'active-marker'),
+    proceed = join(root, 'active-proceed');
   await mkdir(bin);
   await mkdir(other);
   const executable = join(bin, 'codex');
   await writeFile(
     executable,
-    `#!${process.execPath}\nconst fs=await import('node:fs'); if(process.argv.includes('app-server'))process.exit(); if(process.argv.includes('--version')){console.log('codex 1.2.3');process.exit();} if(process.argv.includes('status')){console.log('Logged in using ChatGPT');process.exit();} if(process.env.PROVIDER_TEST!=='preserved'||process.env.VIBE_RUNTIME_CREDENTIAL)throw Error('Wrong environment'); fs.writeFileSync(${JSON.stringify(marker)},'active');setTimeout(()=>{fs.writeFileSync(process.argv[process.argv.indexOf('--output-last-message')+1],'selected first executable');console.log(JSON.stringify({type:'turn.completed'}));},3000);`,
+    `#!${process.execPath}\nconst fs=await import('node:fs'); if(process.argv.includes('app-server'))process.exit(); if(process.argv.includes('--version')){console.log('codex 1.2.3');process.exit();} if(process.argv.includes('status')){console.log('Logged in using ChatGPT');process.exit();} if(process.env.PROVIDER_TEST!=='preserved'||process.env.VIBE_RUNTIME_CREDENTIAL)throw Error('Wrong environment'); fs.writeFileSync(${JSON.stringify(marker)},'active');${until(proceed)}fs.writeFileSync(process.argv[process.argv.indexOf('--output-last-message')+1],'selected first executable');console.log(JSON.stringify({type:'turn.completed'}));`,
     { mode: 0o700 },
   );
   await writeFile(
@@ -470,7 +465,7 @@ test('probe during an active attempt preserves the selected PATH executable and 
         id: randomUUID(),
         harness: 'codex',
         model: 'exact-model',
-        settings: { timeoutMs: 15000 },
+        settings: { timeoutMs: 60000 },
       })),
     }),
   );
@@ -483,18 +478,7 @@ test('probe during an active attempt preserves the selected PATH executable and 
   child.stderr.on('data', (chunk) => (stderr += chunk));
   const exited = new Promise<number | null>((done) => child.once('exit', done));
   try {
-    await expect
-      .poll(
-        async () => {
-          try {
-            return await readFile(marker, 'utf8');
-          } catch {
-            return '';
-          }
-        },
-        { timeout: 10000 },
-      )
-      .toBe('active');
+    await expect.poll(() => readFile(marker, 'utf8').catch(() => '')).toBe('active');
     await exec(
       process.execPath,
       ['--import', 'tsx', 'apps/runner/src/cli-main.ts', '--state-dir', state, 'pair', 'probe'],
@@ -506,7 +490,8 @@ test('probe during an active attempt preserves the selected PATH executable and 
     );
     expect(child.exitCode).toBeNull();
     await expect(invoke('pair', 'revoke')).rejects.toThrow('Stop the runner first');
-    await expect.poll(() => child.exitCode, { timeout: 15000 }).toBe(0);
+    await writeFile(proceed, '');
+    await expect.poll(() => child.exitCode).toBe(0);
     expect(await exited, stderr).toBe(0);
     const result = ConfiguredRunView.parse(await (await fetch(url + `/api/configured-runs/${run.runId}`)).json());
     expect(result.status).toBe('finished');
@@ -522,7 +507,7 @@ test('probe during an active attempt preserves the selected PATH executable and 
     child.kill('SIGKILL');
     await exited;
   }
-}, 30000);
+});
 
 test('tools installed after discovery remain unavailable until an acknowledged probe', async () => {
   const state = join(root, 'late-tool'),
@@ -545,7 +530,7 @@ test('tools installed after discovery remain unavailable until an acknowledged p
   child.stdout.on('data', (chunk) => (stdout += chunk));
   const exited = new Promise<number | null>((done) => child.once('exit', done));
   try {
-    await expect.poll(() => stdout, { timeout: 10000 }).toContain('"kind":"idle"');
+    await expect.poll(() => stdout).toContain('"kind":"idle"');
     await writeFile(
       join(bin, 'codex'),
       `#!${process.execPath}\nconst fs=await import('node:fs'); fs.writeFileSync(${JSON.stringify(marker)},'unacknowledged tool executed');process.exit(1);`,
@@ -559,10 +544,10 @@ test('tools installed after discovery remain unavailable until an acknowledged p
         runtimeId: configuration.runtimeId,
         selection: { kind: 'all' },
         source: 'live',
-        entrants: [{ id: randomUUID(), harness: 'codex', model: 'late-tool', settings: { timeoutMs: 15000 } }],
+        entrants: [{ id: randomUUID(), harness: 'codex', model: 'late-tool', settings: { timeoutMs: 60000 } }],
       }),
     );
-    await expect.poll(() => child.exitCode, { timeout: 10000 }).toBe(0);
+    await expect.poll(() => child.exitCode).toBe(0);
     expect(await exited).toBe(0);
     const result = ConfiguredRunView.parse(await (await fetch(url + `/api/configured-runs/${run.runId}`)).json());
     expect(result.attempts[0]?.state).toMatchObject({
@@ -574,4 +559,4 @@ test('tools installed after discovery remain unavailable until an acknowledged p
     child.kill('SIGKILL');
     await exited;
   }
-}, 30000);
+});

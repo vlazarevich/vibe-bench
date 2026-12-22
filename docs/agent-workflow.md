@@ -22,7 +22,7 @@ Otherwise proceed without approval. Examples are reusing a filter, rearranging a
 
 ## Implement and open a PR
 
-Keep the PR focused on one verifiable outcome. Update affected contracts, tests, and guidance in the same PR. Run the relevant [checks](verification.md) and demonstrate the requested behavior.
+Keep the PR focused on one verifiable outcome. Update affected contracts, tests, and guidance in the same PR. Run `pnpm check:fast` while working and `pnpm check:affected` before review, and demonstrate the requested behavior. [Verification](verification.md) explains what each covers.
 
 Reference the issue with `Refs #<number>`. Do not use closing keywords such as `Fixes` or `Closes`; merging must not close the issue. Describe the behavior, the verification, and anything unverified. No template is required. Distinguish deterministic fixtures from live evidence.
 
@@ -36,7 +36,7 @@ GitHub requires no approval count, so confirm the review yourself before merging
 
 ## Hand off for acceptance
 
-Acceptance checks the result against the issue and contracts, independently of the builder. Both required checks must pass on the final revision first: `verify (Linux x64)` and `container smoke (ubuntu)`. A missing, skipped, or cancelled check is not a pass.
+Acceptance checks the result against the issue and contracts, independently of the builder. [Complete verification](verification.md#evidence) of the final revision comes first, and both required checks must pass on it: `verify (Linux x64)` and `container smoke (ubuntu)`. A missing, skipped, or cancelled check is not a pass.
 
 Leave the worktree and its development environment running. Hand off the issue, branch, reviewed commit, review resolution, check results, application address and prepared data where relevant, verification steps, and known limitations.
 

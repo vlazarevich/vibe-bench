@@ -265,4 +265,4 @@ test('released database clients drain before suspension and reconnect on the nex
   } finally {
     await admin.end();
   }
-}, 30_000);
+});

@@ -179,7 +179,7 @@ test('bundled migration command upgrades an external database idempotently', asy
     await client.end();
   }
   await expect(exec(process.execPath, [migrate], { cwd: root, env: env({}) })).rejects.toThrow(/Set DATABASE_URL/);
-}, 60_000);
+});
 
 test('bundled dashboard owns embedded PostgreSQL state', async () => {
   const state = join(root, 'embedded-state');

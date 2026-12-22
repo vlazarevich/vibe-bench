@@ -192,6 +192,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
   ref,
 ) {
   if (href) {
+    // biome-ignore lint/suspicious/noExplicitAny: Button attributes are removed before the rest reach the link.
     const { disabled, form, formAction, name, value, ...aRest } = rest as any;
     return (
       <a {...aRest} href={href} className={cx('vb-btn', 'vb-btn-' + variant, 'vb-btn-' + size, className)}>

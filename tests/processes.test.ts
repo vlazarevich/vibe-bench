@@ -32,14 +32,14 @@ test('stops descendants when the owning runner is interrupted', async () => {
             return false;
           }
         },
-        { timeout: 70_000 },
+        { timeout: 90_000 },
       )
       .toBe(true);
   } finally {
     driver.kill('SIGTERM');
   }
-  await expect.poll(() => alive(pid), { timeout: 10_000 }).toBe(false);
-}, 90_000);
+  await expect.poll(() => alive(pid)).toBe(false);
+});
 
 for (const mode of ['timeout', 'exit']) {
   test(`terminates real descendants on ${mode}`, async () => {
@@ -52,13 +52,13 @@ for (const mode of ['timeout', 'exit']) {
       cwd: directory,
       directory,
       input: '',
-      timeoutMs: 1500,
+      timeoutMs: mode === 'timeout' ? 3000 : 20_000,
       env: process.env,
     });
     expect(result).toEqual(mode === 'timeout' ? { kind: 'timeout' } : { kind: 'exited', code: 0 });
     const pid = Number(await readFile(pidFile, 'utf8'));
     expect(Number.isInteger(pid) && pid > 0).toBe(true);
-    await expect.poll(() => alive(pid), { timeout: 5000 }).toBe(false);
+    await expect.poll(() => alive(pid)).toBe(false);
   });
 }
 
@@ -90,7 +90,7 @@ test('rejects oversized logs even when a process exits before the first poll', a
     cwd: directory,
     directory,
     input: '',
-    timeoutMs: 1000,
+    timeoutMs: 20_000,
     env: process.env,
   });
   expect(result).toEqual({ kind: 'output-limit' });

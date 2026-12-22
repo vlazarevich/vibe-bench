@@ -95,7 +95,7 @@ beforeAll(async () => {
       portBase,
       maxSlots: 3,
       env: {
-        VIBE_DEV_PASSWORD: { command: `echo "shared \$& #1's"` },
+        VIBE_DEV_PASSWORD: { command: `echo "shared $& #1's"` },
         // Only a live start may run this.
         ARTIFICIAL_ANALYSIS_API_KEY: { command: `touch '${join(directory, 'live-command')}'; echo machine-key` },
       },

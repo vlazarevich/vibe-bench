@@ -149,6 +149,7 @@ export async function runBrowserScenario({
       signal?.removeEventListener('abort', abort);
       clearTimeout(timer);
       await context.close();
+      // biome-ignore lint/correctness/noUnsafeFinally: Cancellation replaces whatever error it caused.
       if (signal?.aborted) throw new RunCancelled();
     }
   } finally {

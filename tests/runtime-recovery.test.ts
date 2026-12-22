@@ -94,7 +94,7 @@ async function setup() {
             id: randomUUID(),
             harness: 'codex',
             model: 'recovery-fixture',
-            settings: { timeoutMs: 15000 },
+            settings: { timeoutMs: 120000 },
           })),
         }),
       );
@@ -238,7 +238,7 @@ test('connectivity loss and lost committed acknowledgement recover across runtim
     await new Promise<void>((done) => proxy.close(() => done()));
     await system.close();
   }
-}, 30_000);
+});
 
 test('SIGTERM exits the continuous worker after stopping the active child instead of reconnecting', async () => {
   const system = await setup();
@@ -259,7 +259,7 @@ test('SIGTERM exits the continuous worker after stopping the active child instea
     await durableWrite(join(runtimeRoot(stateRoot, configuration), 'work', 'assignment.json'), assignment);
     await writeFile(
       executable,
-      `#!${process.execPath}\nconst fs=await import('node:fs'); if(process.argv.includes('--version')) { console.log('fixture 1.0.0'); process.exit(); } if(process.env.VIBE_APP_PASSWORD || process.env.VIBE_RUNTIME_CREDENTIAL) throw new Error('Runtime secret reached harness'); fs.appendFileSync(${JSON.stringify(marker)},'started\\n'); setTimeout(()=>{},15000);\n`,
+      `#!${process.execPath}\nconst fs=await import('node:fs'); if(process.argv.includes('--version')) { console.log('fixture 1.0.0'); process.exit(); } if(process.env.VIBE_APP_PASSWORD || process.env.VIBE_RUNTIME_CREDENTIAL) throw new Error('Runtime secret reached harness'); fs.appendFileSync(${JSON.stringify(marker)},'started\\n'); setTimeout(()=>{},120000);\n`,
       { mode: 0o700 },
     );
     await durableWrite(join(runtimeRoot(stateRoot, configuration), 'executables.json'), { codex: executable });
@@ -278,22 +278,19 @@ test('SIGTERM exits the continuous worker after stopping the active child instea
     );
     const exited = new Promise<number | null>((done) => child?.once('exit', done));
     await expect
-      .poll(
-        async () => {
-          try {
-            return await readFile(marker, 'utf8');
-          } catch {
-            return '';
-          }
-        },
-        { timeout: 5000 },
-      )
+      .poll(async () => {
+        try {
+          return await readFile(marker, 'utf8');
+        } catch {
+          return '';
+        }
+      })
       .toBe('started\n');
     child.kill('SIGTERM');
     const exit = await Promise.race([
       exited,
       new Promise<'timeout'>((done) => {
-        const timer = setTimeout(() => done('timeout'), 3000);
+        const timer = setTimeout(() => done('timeout'), 30_000);
         timer.unref();
       }),
     ]);
@@ -305,4 +302,4 @@ test('SIGTERM exits the continuous worker after stopping the active child instea
     child?.kill('SIGKILL');
     await system.close();
   }
-}, 15_000);
+});

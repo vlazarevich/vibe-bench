@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'vitest';
+import { test } from 'vitest';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -19,43 +19,43 @@ import { RepositoryManifest, SafeRelativePath } from '../packages/contracts/src/
 import { contentDigest } from '../packages/contracts/src/canonical.ts';
 
 const exec = promisify(execFile);
-let database: Awaited<ReturnType<typeof startDatabase>> | undefined;
-let pool: Awaited<ReturnType<typeof connectDatabase>> | undefined;
-let app: Awaited<ReturnType<typeof createApp>> | undefined;
-let worker: ReturnType<typeof createWorkerApp> | undefined;
-const repositoryServer = createServer((request, response) => {
-  void (async () => {
-    try {
-      const path = SafeRelativePath.parse(
-        decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname).slice(1),
-      );
-      response.end(await readFile(join(repositoryRoot, path)));
-    } catch {
-      response.statusCode = 404;
-      response.end();
-    }
-  })();
-});
-let repositoryRoot = '';
-afterEach(async () => {
-  await worker?.close();
-  await app?.close();
-  await pool?.end();
-  await database?.stop();
-  if (repositoryServer.listening) await new Promise<void>((done) => repositoryServer.close(() => done()));
-});
 
-test.each([
+// The cases share nothing, so they run together.
+test.concurrent.for([
   { passwordMode: 'passwordless', listener: 'main' },
   { passwordMode: 'passwordless', listener: 'dedicated' },
   { passwordMode: 'protected', listener: 'main' },
   { passwordMode: 'protected', listener: 'dedicated' },
 ])(
   '$passwordMode dashboard with $listener worker listener persists every task kind and reopens pinned inputs',
-  async ({ passwordMode, listener }) => {
+  async ({ passwordMode, listener }, { expect, onTestFinished }) => {
+    let database: Awaited<ReturnType<typeof startDatabase>> | undefined;
+    let pool: Awaited<ReturnType<typeof connectDatabase>> | undefined;
+    let app: Awaited<ReturnType<typeof createApp>> | undefined;
+    let worker: ReturnType<typeof createWorkerApp> | undefined;
+    const repositoryServer = createServer((request, response) => {
+      void (async () => {
+        try {
+          const path = SafeRelativePath.parse(
+            decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname).slice(1),
+          );
+          response.end(await readFile(join(repositoryRoot, path)));
+        } catch {
+          response.statusCode = 404;
+          response.end();
+        }
+      })();
+    });
+    onTestFinished(async () => {
+      await worker?.close();
+      await app?.close();
+      await pool?.end();
+      await database?.stop();
+      if (repositoryServer.listening) await new Promise<void>((done) => repositoryServer.close(() => done()));
+    });
     await mkdir('.artifacts', { recursive: true });
     const root = await mkdtemp(resolve('.artifacts/configured-loop-'));
-    repositoryRoot = join(root, 'remote');
+    const repositoryRoot = join(root, 'remote');
     await mkdir(repositoryRoot);
     const source = join(root, 'source');
     await mkdir(source);
@@ -197,7 +197,7 @@ test.each([
         id: randomUUID(),
         harness,
         model: 'exact-fixture-model',
-        settings: { timeoutMs: 15000 },
+        settings: { timeoutMs: 60000 },
       })),
     };
     const preview = RunPreview.parse(await post('/api/configured-runs/preview', config));
@@ -296,5 +296,4 @@ test.each([
       await (await fetch(restartedUrl + `/api/configured-runs/${run.runId}`, { headers: { cookie } })).json(),
     ).toEqual(result);
   },
-  60000,
 );

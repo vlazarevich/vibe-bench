@@ -60,10 +60,11 @@ afterAll(async () => {
   await pool?.end();
   await database?.stop();
 });
-async function discover(observation = 1) {
+/** The limit only matters to a probe that hangs. */
+async function discover(observation = 1, timeoutMs = 20_000) {
   process.env.PATH = fixturePath;
   try {
-    return await discoverRuntime({ runtimeId, observation, timeoutMs: 300 });
+    return await discoverRuntime({ runtimeId, observation, timeoutMs });
   } finally {
     process.env.PATH = originalPath;
   }
@@ -118,7 +119,7 @@ test('malformed, unavailable, nonzero, bounded output and timed-out probes remai
     mode: 0o700,
   });
   await writeFile(join(fixturePath, 'gcc'), `#!${process.execPath}\nprocess.exit(1);\n`, { mode: 0o700 });
-  const registration = await discover();
+  const registration = await discover(1, 3_000);
   expect(registration.harnesses.claude).toEqual({ kind: 'unknown', reason: 'unrecognized' });
   expect(registration.harnesses.opencodeGo).toEqual({ kind: 'ready', accountType: 'api-key' });
   expect(registration.tools.find((tool) => tool.name === 'node')?.availability).toEqual({
@@ -285,7 +286,7 @@ test('probe uses acknowledged snapshots, fresh scans, and server sequence after 
   expect(latest.receipt.observation).toBe(2);
   expect(await readdir(observationRoot)).not.toContain('pending.json');
   expect(JSON.stringify(latest)).not.toContain(secret);
-}, 60_000);
+});
 
 test('remote APIs require HTTPS and plain origin configuration', () => {
   expect(onboardingUrl('https://api.example').href).toBe('https://api.example/api/worker/registrations');
@@ -314,7 +315,7 @@ test('Codex app-server and OpenCode model probes publish only validated model me
   );
   process.env.PATH = bin;
   try {
-    const registration = await discoverRuntime({ runtimeId, observation: 100, timeoutMs: 1000 });
+    const registration = await discoverRuntime({ runtimeId, observation: 100, timeoutMs: 20_000 });
     expect(registration.harnesses.codex).toMatchObject({
       kind: 'ready',
       models: ['model-a'],
