@@ -2,7 +2,7 @@
 
 Vibe bench authors immutable suite versions, executes configured matrices, and grades results anonymously. React and Vite build the dashboard. Fastify serves the dashboard and worker APIs. PostgreSQL 18 stores execution snapshots, outcomes, artifacts, and grading sessions. The standalone `vibe-runner` initiates all execution traffic. The dashboard defaults to configured Runs.
 
-The application, PostgreSQL, and runner require Linux. CI uses the self-hosted Linux x64 runner.
+The application, PostgreSQL, and runner require Linux. CI uses GitHub-hosted Linux x64 runners.
 
 ```mermaid
 flowchart LR

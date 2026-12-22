@@ -101,7 +101,7 @@ pnpm build:runtime
 pnpm test:binary
 ```
 
-Checks exercise schemas, import boundaries, PostgreSQL, HTTP, subprocesses, Chromium, installers, and the compiled executable. State and evidence stay under ignored `.artifacts/`. CI requires `verify (self-hosted Linux)`. Missing or skipped checks are not passing evidence. Fixture checks do not establish live provider access.
+Checks exercise schemas, import boundaries, PostgreSQL, HTTP, subprocesses, Chromium, installers, and the compiled executable. State and evidence stay under ignored `.artifacts/`. CI runs on GitHub-hosted runners. `main` requires a pull request with `verify (Linux x64)` and `container smoke (ubuntu)` passing. Missing or skipped checks are not passing evidence. Fixture checks do not establish live provider access.
 
 ## Brand assets
 
