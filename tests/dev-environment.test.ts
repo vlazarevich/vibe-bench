@@ -83,7 +83,16 @@ beforeAll(async () => {
   do portBase = 20_000 + Math.floor(Math.random() * 10_000);
   while (!(await Promise.all([1, 2, 3].map((slot) => portAvailable(portBase + slot)))).every(Boolean));
   await mkdir(join(primary, '.local'));
-  await writeFile(join(primary, '.local/dev.json'), JSON.stringify({ worktreeOrigin: 'https://wt{slot}.dev.example', portBase, maxSlots: 3 }));
+  await writeFile(join(primary, '.local/dev.json'), JSON.stringify({
+    worktreeOrigin: 'https://wt{slot}.dev.example',
+    portBase,
+    maxSlots: 3,
+    env: {
+      VIBE_DEV_PASSWORD: { command: `echo "shared \$& #1's"` },
+      // Only a live start may run this.
+      ARTIFICIAL_ANALYSIS_API_KEY: { command: `touch '${join(directory, 'live-command')}'; echo machine-key` },
+    },
+  }));
   // This worktree replaces the managed defaults with a plain localhost address.
   await mkdir(join(other, '.local'));
   await writeFile(join(other, '.local/dev.json'), JSON.stringify({ portBase, maxSlots: 3 }));
@@ -107,7 +116,6 @@ beforeAll(async () => {
     VIBE_PUBLIC_URL: 'https://production.example',
     VIBE_LOCAL_ROOT: join(directory, 'ambient-root'),
     VIBE_MODEL_CATALOG_URL: `http://127.0.0.1:${address.port}/models`,
-    ARTIFICIAL_ANALYSIS_API_KEY: 'ambient-key',
     ANTHROPIC_API_KEY: 'ambient-provider-key',
   };
 }, 60_000);
@@ -126,6 +134,8 @@ test('worktrees start side by side, offline, with separate addresses, access, an
   expect(managed.origin).toBe(`https://wt${managed.slot}.dev.example`);
   expect(local.origin).toBe(`http://127.0.0.1:${local.port}`);
   expect(managed.slot).not.toBe(local.slot);
+  expect(managed.password).toBe("shared $& #1's");
+  expect(await exists(join(directory, 'live-command'))).toBe(false);
   expect(seeded).toContain(`Ready at ${managed.origin} (simulated)`);
   expect(seeded).not.toContain(managed.password);
   expect(empty).toContain(`Ready at ${local.origin} (simulated)`);
@@ -196,6 +206,28 @@ test('restarts, repeated seeding, runner control, and re-pairing keep existing w
   expect(await client.get('/api/dashboard/runs', DashboardRuns)).toMatchObject([{ gradings: 1 }]);
 }, 150_000);
 
+test('a failing or unknown machine setting is reported without its value and changes nothing', async () => {
+  const path = join(primary, '.local/dev.json');
+  const original = await readFile(path, 'utf8');
+  const config = JSON.parse(original) as { env: object };
+  const dashboard = await pid(primary, 'dashboard');
+  try {
+    await writeFile(path, JSON.stringify({ ...config, env: { ...config.env, ARTIFICIAL_ANALYSIS_API_KEY: { command: 'echo private-output >&2; exit 1' } } }));
+    const failed = await dev(primary, 'up', '--live');
+    expect(failed).toMatchObject({ code: 1 });
+    expect(failed.stderr).toContain('The command for ARTIFICIAL_ANALYSIS_API_KEY');
+    expect(failed.stderr).not.toContain('private-output');
+    expect(await pid(primary, 'dashboard')).toBe(dashboard);
+    await writeFile(path, JSON.stringify({ ...config, env: { DATABASE_URL: 'private-output' } }));
+    const invalid = await dev(primary, 'url');
+    expect(invalid).toMatchObject({ code: 1 });
+    expect(invalid.stderr).toContain('invalid settings');
+    expect(invalid.stderr).not.toContain('private-output');
+  } finally {
+    await writeFile(path, original);
+  }
+}, 30_000);
+
 test('an interrupted seed continues its own records', async () => {
   const interrupted = await connect(other);
   const post = interrupted.post.bind(interrupted);
@@ -240,12 +272,14 @@ test('--live switches harnesses and catalog together on the same data and never 
 
   expect(await ok(primary, 'up', '--live')).toContain('can cost money');
   expect((await client.get('/api/model-catalog', ModelCatalog)).models.map((model) => model.name)).toEqual(['Live stand-in']);
-  expect(new Set(catalogKeys)).toEqual(new Set(['ambient-key']));
+  expect(new Set(catalogKeys)).toEqual(new Set(['machine-key']));
   expect(await readFile(canary, 'utf8')).toContain('codex app-server');
   expect((await variables(await pid(primary, 'runner'))).DATABASE_URL).toBeUndefined();
   expect((await client.get('/api/dashboard/runs', DashboardRuns)).map((run) => run.id)).toContain(finished!.id);
   expect(await client.get('/api/dashboard/runtimes', DashboardRuntimes)).toMatchObject([{ id: state!.runtimeId, state: 'ready' }]);
   expect((await dev(primary, 'seed')).stderr).toContain('simulated harnesses');
+
+  expect(await readFile(join(primary, '.env'), 'utf8')).not.toContain('machine-key');
 
   const calls = await readFile(canary, 'utf8');
   const requests = catalogKeys.length;

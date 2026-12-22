@@ -15,7 +15,13 @@ export class DevError extends Error {}
 export const Mode = z.enum(['simulated', 'live']);
 export type Mode = z.infer<typeof Mode>;
 
+/** Live settings are read for one `--live` start and never copied into a worktree. */
+const liveNames = ['ARTIFICIAL_ANALYSIS_API_KEY', 'VIBE_MODEL_CATALOG_URL'] as const;
+/** A value, or a command that prints it, so that secrets can stay in a password manager. */
+const Source = z.union([z.string().trim().min(1), z.strictObject({ command: z.string().min(1) })]);
+type Source = z.infer<typeof Source>;
 const MachineConfig = z.object({
+  env: z.partialRecord(z.enum(['VIBE_DEV_PASSWORD', ...liveNames]), Source).default({}),
   worktreeOrigin: z.string().includes('{slot}').optional(),
   portBase: z.number().int().min(1024).max(65_000).default(4300),
   maxSlots: z.number().int().min(1).max(500).default(99),
@@ -92,10 +98,40 @@ async function machineConfig(root: string, primary: string): Promise<MachineConf
     }
     const parsed = MachineConfig.safeParse(value);
     if (!parsed.success || parsed.data.portBase + parsed.data.maxSlots > 65_535)
-      throw new DevError(`${path} has invalid settings. Expected worktreeOrigin with {slot}, portBase, and maxSlots.`);
+      throw new DevError(`${path} has invalid settings. See docs/development.md for the supported ones.`);
     return parsed.data;
   }
   return MachineConfig.parse({});
+}
+
+/** Errors name the setting only: its value and whatever the command printed may be secret. */
+async function resolveSource(name: string, source: Source, root: string) {
+  let value: string;
+  if (typeof source === 'string') value = source;
+  else {
+    const running = promisify(execFile)('sh', ['-c', source.command], { cwd: root, timeout: 60_000 });
+    running.child.stdin?.end();
+    try {
+      value = (await running).stdout.trim();
+    } catch {
+      throw new DevError(`The command for ${name} in .local/dev.json failed. Run it yourself to see why.`);
+    }
+  }
+  if (!value || /[\r\n]/.test(value)) throw new DevError(`${name} in .local/dev.json must give one non-empty line.`);
+  return value;
+}
+
+/** The shell wins, then the worktree's `.env`, `.local/dev.json`, and the primary checkout's `.env`. */
+export async function liveSettings(root: string, primary: string): Promise<Record<string, string>> {
+  const { env } = await machineConfig(root, primary);
+  const [own, shared] = await Promise.all([root, primary].map(async (directory) => parseEnv((await readOptional(join(directory, '.env'))) ?? '')));
+  const found: Record<string, string> = {};
+  for (const name of liveNames) {
+    const source = env[name];
+    const value = process.env[name] || own?.[name] || (source === undefined ? shared?.[name] : await resolveSource(name, source, root));
+    if (value) found[name] = value;
+  }
+  return found;
 }
 
 export type Environment = {
@@ -136,9 +172,12 @@ async function setVariables(root: string, values: Record<string, string>) {
   const path = join(root, '.env');
   let text = (await readOptional(path)) ?? '';
   for (const [name, value] of Object.entries(values)) {
+    // Use the first spelling that .env parsing reads back unchanged.
+    const spelling = [value, `'${value}'`, `"${value}"`, `\`${value}\``].find((candidate) => parseEnv(`${name}=${candidate}\n`)[name] === value);
+    if (spelling === undefined) throw new DevError(`${name} mixes quotes in a way .env cannot hold.`);
     const line = new RegExp(`^${name}=.*$`, 'm');
-    if (line.test(text)) text = text.replace(line, `${name}=${value}`);
-    else text += `${text && !text.endsWith('\n') ? '\n' : ''}${name}=${value}\n`;
+    if (line.test(text)) text = text.replace(line, () => `${name}=${spelling}`);
+    else text += `${text && !text.endsWith('\n') ? '\n' : ''}${name}=${spelling}\n`;
   }
   await writeFile(path, text, { mode: 0o600 });
   await chmod(path, 0o600);
@@ -169,7 +208,10 @@ export async function prepareEnvironment(root: string, all: Worktree[]): Promise
       if (slot === undefined) throw new DevError(`All ${config.maxSlots} development slots are in use.`);
       values.VIBE_DEV_SLOT = String(slot);
     }
-    if (config.worktreeOrigin !== undefined && !password) values.VIBE_DEV_PASSWORD = randomBytes(18).toString('base64url');
+    if (config.worktreeOrigin !== undefined && !password) {
+      const source = config.env.VIBE_DEV_PASSWORD;
+      values.VIBE_DEV_PASSWORD = source === undefined ? randomBytes(18).toString('base64url') : await resolveSource('VIBE_DEV_PASSWORD', source, root);
+    }
     if (Object.keys(values).length) await setVariables(root, values);
     const environment = await readEnvironment(root, primary);
     if (!environment) throw new DevError('Worktree settings could not be saved to .env.');

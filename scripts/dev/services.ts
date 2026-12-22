@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseEnv, promisify } from 'node:util';
+import { promisify } from 'node:util';
 import { z } from 'zod';
 import { EnrollmentCommand, RuntimeConfiguration } from '../../packages/contracts/src/access.ts';
 import { DashboardRuns, DashboardRuntimes } from '../../packages/contracts/src/dashboard.ts';
@@ -37,7 +37,7 @@ function baseEnvironment(root: string): NodeJS.ProcessEnv {
   };
 }
 
-async function dashboardEnvironment(environment: Environment, mode: Mode, workerPort: number) {
+function dashboardEnvironment(environment: Environment, mode: Mode, workerPort: number, live: Record<string, string>) {
   const env: NodeJS.ProcessEnv = {
     ...baseEnvironment(environment.root),
     VIBE_DEV_MODE: mode,
@@ -53,13 +53,7 @@ async function dashboardEnvironment(environment: Environment, mode: Mode, worker
       VIBE_PUBLIC_URL: environment.origin,
       VIBE_TRUSTED_PROXY: '127.0.0.1,::1',
     });
-  if (mode === 'live') {
-    const file = parseEnv((await readOptional(join(environment.root, '.env'))) ?? '');
-    for (const name of ['ARTIFICIAL_ANALYSIS_API_KEY', 'VIBE_MODEL_CATALOG_URL']) {
-      const value = process.env[name] ?? file[name];
-      if (value) env[name] = value;
-    }
-  }
+  if (mode === 'live') Object.assign(env, live);
   return env;
 }
 
@@ -113,7 +107,7 @@ async function installHarnesses(root: string, mode: Mode) {
   }
 }
 
-export async function startDashboard(environment: Environment, mode: Mode) {
+export async function startDashboard(environment: Environment, mode: Mode, live: Record<string, string>) {
   const { root, port } = environment;
   if (!(await portAvailable(port)))
     throw new DevError(`Port ${port} is used by another process. Stop it, or remove VIBE_DEV_SLOT from .env to get a new address.`);
@@ -125,7 +119,7 @@ export async function startDashboard(environment: Environment, mode: Mode) {
     throw new DevError(`The web build failed.\n${error instanceof Error && 'stderr' in error ? String(error.stderr) : String(error)}`);
   });
   const workerPort = await unusedPort();
-  await startService(root, 'dashboard', ['scripts/dev/dashboard.ts'], await dashboardEnvironment(environment, mode, workerPort), {
+  await startService(root, 'dashboard', ['scripts/dev/dashboard.ts'], dashboardEnvironment(environment, mode, workerPort, live), {
     mode,
     workerPort,
   });

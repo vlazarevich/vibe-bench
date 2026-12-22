@@ -67,9 +67,18 @@ On a machine with an HTTPS proxy, describe its routes in the primary checkout:
 {
   "worktreeOrigin": "https://wt{slot}.dev.example",
   "portBase": 4300,
-  "maxSlots": 99
+  "maxSlots": 99,
+  "env": {
+    "VIBE_DEV_PASSWORD": "one password for every worktree",
+    "ARTIFICIAL_ANALYSIS_API_KEY": { "command": "op read 'op://<vault>/<item>/credential'" }
+  }
 }
 ```
+
+`env` is optional. Each value is text, or a command whose output is used:
+
+- `VIBE_DEV_PASSWORD` is copied into a worktree's `.env` when it has none. Without it, every worktree gets its own random password. Changing it here does not change existing worktrees: delete the line from their `.env`, then run `down` and `up`. Anyone who knows a shared password can open every worktree's dashboard.
+- `ARTIFICIAL_ANALYSIS_API_KEY` and `VIBE_MODEL_CATALOG_URL` are read only by `up --live`, for that start, and are never copied. The shell and the worktree's `.env` take precedence; the primary checkout's `.env` is the last resort.
 
 The proxy must send slot N to `127.0.0.1:<portBase + N>`, keep the public Host, and set `X-Forwarded-For`. The dashboard then accepts only that origin and requires the password from `.env`. The runner uses a separate loopback listener, so it works without the proxy.
 

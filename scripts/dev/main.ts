@@ -7,6 +7,7 @@ import { DashboardClient } from './client.ts';
 import {
   devPaths,
   DevError,
+  liveSettings,
   prepareEnvironment,
   readEnvironment,
   readState,
@@ -32,7 +33,7 @@ function options(allowed: string[]) {
 }
 
 /** Brings the dashboard and runner to the mode, leaving services alone that already match. */
-async function start(environment: Environment, state: State, mode: Mode) {
+async function start(environment: Environment, state: State, mode: Mode, live: Record<string, string> = {}) {
   const client = new DashboardClient(environment);
   const current = await running(root, 'dashboard');
   if (current && current.mode !== mode) {
@@ -43,7 +44,7 @@ async function start(environment: Environment, state: State, mode: Mode) {
   if (!current || current.mode !== mode) {
     // A runner whose dashboard died must not outlive it into another mode.
     await stopService(root, 'runner');
-    await startDashboard(environment, mode);
+    await startDashboard(environment, mode, live);
   }
   await client.signIn();
   await startRunner(client, state, save);
@@ -55,7 +56,11 @@ async function stop() {
 }
 
 async function up(mode: Mode, empty: boolean) {
-  const environment = await prepareEnvironment(root, await worktrees(root));
+  const all = await worktrees(root);
+  const environment = await prepareEnvironment(root, all);
+  // Read before anything stops, so a failing command leaves the running environment alone.
+  const alreadyLive = (await running(root, 'dashboard'))?.mode === 'live';
+  const live = mode === 'live' && !alreadyLive ? await liveSettings(root, all[0]?.root ?? root) : {};
   let state = await readState(root);
   if (empty && state?.seed === 'reference') throw new DevError('This environment already has data. Use scripts/dev.sh reset --empty to start over.');
   if (!state) {
@@ -69,7 +74,7 @@ async function up(mode: Mode, empty: boolean) {
     await save(state);
   }
   if (mode === 'live') print('Live mode: runs use your harness logins and provider accounts, and can cost money.');
-  await start(environment, state, mode);
+  await start(environment, state, mode, live);
   print(`Ready at ${environment.origin} (${mode})`);
   if (environment.password) print('The password is VIBE_DEV_PASSWORD in .env.');
 }
