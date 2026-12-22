@@ -7,17 +7,28 @@ usage() {
 Usage: scripts/dev.sh <command>
 
   setup                      Install dependencies and prepare worktree settings.
-  up [--live] [--empty]      Start the dashboard and runner and wait until they are ready.
+  up [--live] [--empty | --workflow]
+                             Start the dashboard and runner and wait until they are ready.
                              External services are simulated unless --live is given.
                              The first start loads sample data unless --empty is given.
+                             With --workflow, the runner produces it instead.
   down                       Stop the services. Data is kept.
   runner stop|start|restart  Control the runner while the dashboard keeps running.
   ls                         List this repository's environments.
   url                        Print this environment's address.
   logs [dashboard|runner] [-f]
                              Show recent logs, or follow them with -f.
-  seed                       Load sample data. Existing work is kept.
-  reset [--empty]            Delete this environment's data and return to the initial state.
+  seed [--workflow]          Add missing sample data. Existing work is kept.
+  reset [--empty | --workflow]
+                             Delete this environment's data and return to the initial state.
+  state                      Print everything the dashboard shows, in a form that can be compared
+                             between environments.
+  scenario list              Show the scenarios and what they need.
+  scenario run <name> [--all]
+                             Apply a scenario's first step, or all of them.
+  scenario next [name]       Apply the next step of a scenario in progress.
+  scenario status            Show progress, expectations, and differences.
+  scenario history [--json]  Show the initial state and every step so far.
 USAGE
 }
 
@@ -26,7 +37,7 @@ fail() { echo "dev: $*" >&2; exit 1; }
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 command=${1:-}
 case $command in
-  setup | up | down | runner | ls | url | logs | seed | reset) ;;
+  setup | up | down | runner | ls | url | logs | seed | reset | state | scenario) ;;
   help | -h | --help) usage; exit ;;
   *) usage >&2; exit 2 ;;
 esac

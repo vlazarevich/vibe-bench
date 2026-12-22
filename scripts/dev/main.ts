@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { realpath, rm } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
@@ -18,11 +19,17 @@ import {
   type State,
 } from './environment.ts';
 import { IDLE, logPath, logTail, running, stopService, type Service } from './processes.ts';
-import { seed } from './seed.ts';
-import { requireFinishedWork, startDashboard, startRunner } from './services.ts';
+import { observe, normalize } from './observe.ts';
+import { listScenarios, nextStep, recordStart, runScenario, showHistory, showStatus } from './scenario-engine.ts';
+import { seed, type Preparation } from './seed.ts';
+import { disconnected, requireFinishedWork, startDashboard, startRunner } from './services.ts';
 
 const root = await realpath(fileURLToPath(new URL('../..', import.meta.url)));
 const [command, ...args] = process.argv.slice(2);
+// A reader such as head may close the pipe early.
+process.stdout.on('error', (error: NodeJS.ErrnoException) => {
+  if (error.code !== 'EPIPE') throw error;
+});
 const print = (text: string) => process.stdout.write(`${text}\n`);
 const save = (state: State) => writeState(root, state);
 
@@ -55,7 +62,17 @@ async function stop() {
   return stopService(root, 'dashboard');
 }
 
-async function up(mode: Mode, empty: boolean) {
+async function load(client: DashboardClient, state: State, how: Preparation) {
+  print(how === 'direct' ? 'Loading sample data.' : 'Preparing sample data with real workflows and simulated services. This takes a few minutes.');
+  const started = Date.now();
+  await seed(client, state, save, how, print);
+  Object.assign(state, { seed: 'reference', seeded: true });
+  await save(state);
+  await recordStart(client, state, how);
+  print(`Sample data is loaded (${Math.round((Date.now() - started) / 100) / 10} seconds).`);
+}
+
+async function up(mode: Mode, empty: boolean, workflow: boolean) {
   const all = await worktrees(root);
   const environment = await prepareEnvironment(root, all);
   // Read before anything stops, so a failing command leaves the running environment alone.
@@ -63,18 +80,20 @@ async function up(mode: Mode, empty: boolean) {
   const live = mode === 'live' && !alreadyLive ? await liveSettings(root, all[0]?.root ?? root) : {};
   let state = await readState(root);
   if (empty && state?.seed === 'reference') throw new DevError('This environment already has data. Use scripts/dev.sh reset --empty to start over.');
+  if (empty && workflow) throw new DevError('--workflow says how to load sample data, so it cannot be combined with --empty.');
+  if (workflow && (state?.seed === 'empty' || state?.seeded))
+    throw new DevError('This environment is already prepared. Use scripts/dev.sh reset --workflow to start over, or seed --workflow to add missing sample data.');
   if (!state) {
     state = { seed: empty ? 'empty' : 'reference', seeded: false };
     await save(state);
   }
   if (state.seed === 'reference' && !state.seeded) {
-    print('Loading sample data with simulated services.');
-    await seed(await start(environment, state, 'simulated'), state, save);
-    state.seeded = true;
-    await save(state);
+    if (workflow) state.preparation = 'workflow';
+    await load(await start(environment, state, 'simulated'), state, state.preparation ?? 'direct');
   }
   if (mode === 'live') print('Live mode: runs use your harness logins and provider accounts, and can cost money.');
-  await start(environment, state, mode, live);
+  const client = await start(environment, state, mode, live);
+  await recordStart(client, state);
   print(`Ready at ${environment.origin} (${mode})`);
   if (environment.password) print('The password is VIBE_DEV_PASSWORD in .env.');
 }
@@ -121,6 +140,41 @@ async function logs() {
   for await (const line of createInterface({ input: tail.stdout })) if (line !== IDLE) print(line);
 }
 
+async function scenario() {
+  const [action, ...rest] = args;
+  const usage = 'Usage: scripts/dev.sh scenario list | run <name> [--all] | next [name] | status | history [--json]';
+  const flags = rest.filter((arg) => arg.startsWith('-'));
+  const names = rest.filter((arg) => !arg.startsWith('-'));
+  const allowed = action === 'run' ? ['--all'] : action === 'history' ? ['--json'] : [];
+  if (flags.some((flag) => !allowed.includes(flag)) || names.length > (action === 'run' || action === 'next' ? 1 : 0) || (action === 'run' && !names.length)) throw new DevError(usage);
+  const change = (act: (session: Parameters<typeof nextStep>[0]) => Promise<boolean>) =>
+    exclusively(async () => {
+      const { client, state, dashboard } = await requireRunning();
+      if (dashboard.mode === 'live') throw new DevError('Scenarios use simulated services. Switch with scripts/dev.sh up. Your data stays.');
+      if (!state.reviewer) {
+        state.reviewer = randomBytes(32).toString('hex');
+        await save(state);
+      }
+      if (!(await act({ client, state, save, print }))) process.exitCode = 1;
+    });
+  switch (action) {
+    case 'list':
+      return listScenarios(print);
+    case 'run':
+      return change((session) => runScenario(session, names[0]!, flags.includes('--all')));
+    case 'next':
+      return change((session) => nextStep(session, names[0]));
+    case 'status': {
+      const session = (await running(root, 'dashboard')) ? { ...(await requireRunning()), save, print } : undefined;
+      return showStatus(root, session, print);
+    }
+    case 'history':
+      return showHistory(root, flags.includes('--json'), print);
+    default:
+      throw new DevError(usage);
+  }
+}
+
 async function main() {
   switch (command) {
     case 'setup':
@@ -130,8 +184,8 @@ async function main() {
         print(`Set up at ${environment.origin}. Start it with scripts/dev.sh up.`);
       });
     case 'up': {
-      const selected = options(['--live', '--empty']);
-      return exclusively(() => up(selected.has('--live') ? 'live' : 'simulated', selected.has('--empty')));
+      const selected = options(['--live', '--empty', '--workflow']);
+      return exclusively(() => up(selected.has('--live') ? 'live' : 'simulated', selected.has('--empty'), selected.has('--workflow')));
     }
     case 'down':
       options([]);
@@ -169,24 +223,35 @@ async function main() {
     }
     case 'logs':
       return logs();
-    case 'seed':
-      options([]);
+    case 'seed': {
+      const workflow = options(['--workflow']).has('--workflow');
       return exclusively(async () => {
         const { client, state, dashboard } = await requireRunning();
-        if (dashboard.mode === 'live') throw new DevError('Sample runs use simulated harnesses. Switch with scripts/dev.sh up, then seed.');
-        if (!(await running(root, 'runner'))) throw new DevError('The runner is stopped. Start it with scripts/dev.sh runner start, then seed.');
-        await seed(client, state, save);
-        Object.assign(state, { seed: 'reference', seeded: true });
-        await save(state);
-        print('Sample data is loaded.');
+        if (dashboard.mode === 'live') throw new DevError('Sample data uses simulated services. Switch with scripts/dev.sh up, then seed.');
+        if (workflow && !(await running(root, 'runner')))
+          throw new DevError('The runner is stopped. Start it with scripts/dev.sh runner start, then seed.');
+        if (workflow && disconnected(root, 'simulated'))
+          throw new DevError('A scenario has disconnected the runner. Reconnect it with scripts/dev.sh scenario next runner-outage, then seed.');
+        await load(client, state, workflow ? 'workflow' : 'direct');
       });
+    }
+    case 'scenario':
+      return scenario();
+    case 'state': {
+      options([]);
+      const { client, state } = await requireRunning();
+      if (state.reviewer) client.setCookie('vibe_grading_authority', state.reviewer);
+      return print(normalize(await observe(client), state.dataset?.anchor));
+    }
     case 'reset': {
-      const empty = options(['--empty']).has('--empty');
+      const selected = options(['--empty', '--workflow']);
+      const [empty, workflow] = [selected.has('--empty'), selected.has('--workflow')];
+      if (empty && workflow) throw new DevError('--workflow says how to load sample data, so it cannot be combined with --empty.');
       return exclusively(async () => {
         const wasRunning = await stop();
         await rm(devPaths(root).data, { recursive: true, force: true });
-        await save({ seed: empty ? 'empty' : 'reference', seeded: false });
-        if (wasRunning) await up('simulated', empty);
+        await save({ seed: empty ? 'empty' : 'reference', seeded: false, ...(workflow ? { preparation: 'workflow' as const } : {}) });
+        if (wasRunning) await up('simulated', empty, workflow);
         else print('Data deleted. The next start returns to the initial state.');
       });
     }

@@ -13,6 +13,8 @@ const ProcessRecord = z.object({
   start: z.string(),
   mode: Mode,
   workerPort: z.number().int().optional(),
+  /** Simulated network between the runner and the dashboard. */
+  linkPort: z.number().int().optional(),
 });
 export type ProcessRecord = z.infer<typeof ProcessRecord>;
 
@@ -69,7 +71,7 @@ export async function startService(
   service: Service,
   args: string[],
   env: NodeJS.ProcessEnv,
-  details: Pick<ProcessRecord, 'mode' | 'workerPort'>,
+  details: Pick<ProcessRecord, 'mode' | 'workerPort' | 'linkPort'>,
 ) {
   const paths = devPaths(root);
   await mkdir(paths.logs, { recursive: true });

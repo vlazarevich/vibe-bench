@@ -78,7 +78,7 @@ The development toolchain is the Node version in `.node-version` and the pnpm ve
 | `apps/web/src/design-system/` | Design tokens, shared components, local fonts and icons |
 | `scripts/serve.ts`, `dashboard-config.ts`, `local-lock.ts` | Dashboard lifecycle, process settings, state lock |
 | `scripts/local-database.ts`, `database-worker.ts` | Embedded PostgreSQL lifetime |
-| `scripts/dev.sh`, `scripts/dev/` | [Development environments](development.md), sample data, simulated harnesses and catalog |
+| `scripts/dev.sh`, `scripts/dev/` | [Development environments](development.md), sample data, scenarios, simulated harnesses, network, and catalog |
 | `scripts/vercel-handler.ts`, `vercel-config.ts`, `build-vercel.mjs` | Vercel function |
 | `scripts/build-*.mjs`, `install-*.sh`, `Dockerfile`, `deploy/` | Builds, installers, container, compose, Caddy, and systemd files |
 

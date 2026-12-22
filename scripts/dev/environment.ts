@@ -41,6 +41,8 @@ export function devPaths(root: string) {
     run: join(data, 'run'),
     session: join(data, 'run', 'session'),
     logs: join(data, 'logs'),
+    control: join(data, 'simulator.json'),
+    scenarios: join(data, 'scenarios.json'),
   };
 }
 
@@ -50,9 +52,14 @@ const State = z.object({
   /** Mode the runner last ran in. */
   runnerMode: Mode.optional(),
   runtimeId: z.uuid().optional(),
-  suiteId: z.uuid().optional(),
-  /** Lets an interrupted seed resume its own grading. The authority is that grading's cookie. */
-  grading: z.object({ requestId: z.uuid(), authority: z.string().regex(/^[a-f0-9]{64}$/) }).optional(),
+  /** Set when the reference dataset is first loaded. Its history ends on the day before the anchor. */
+  dataset: z
+    .object({ version: z.number().int(), randomSeed: z.number().int(), preparation: z.enum(['direct', 'workflow']), anchor: z.iso.date() })
+    .optional(),
+  /** How `up` loads the dataset, kept so that an interrupted first start continues the same way. */
+  preparation: z.enum(['direct', 'workflow']).optional(),
+  /** The simulated graders' authority: the value of their grading cookie. */
+  reviewer: z.string().regex(/^[a-f0-9]{64}$/).optional(),
 });
 export type State = z.infer<typeof State>;
 
