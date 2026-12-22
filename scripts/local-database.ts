@@ -7,6 +7,9 @@ import { z } from 'zod';
 declare const __VIBE_BUNDLED__: boolean | undefined;
 const bundled = typeof __VIBE_BUNDLED__ === 'boolean' && __VIBE_BUNDLED__;
 
+/** Embedded PostgreSQL accepts loopback connections only. */
+export const localDatabaseUrl = (port: number) => `postgres://vibe:local-only@127.0.0.1:${port}/postgres`;
+
 export async function unusedPort() {
   const server = createServer();
   await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });

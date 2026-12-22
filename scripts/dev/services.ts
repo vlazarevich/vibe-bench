@@ -19,6 +19,8 @@ import {
   type Mode,
   type State,
 } from './environment.ts';
+import { buildRepository, repositoryAddress } from './repository.ts';
+import { readControl } from './simulator.ts';
 import { running, startService, stopService, waitUntilReady } from './processes.ts';
 
 const harnesses = ['codex', 'claude', 'opencode'];
@@ -37,7 +39,7 @@ function baseEnvironment(root: string): NodeJS.ProcessEnv {
   };
 }
 
-function dashboardEnvironment(environment: Environment, mode: Mode, workerPort: number, live: Record<string, string>) {
+function dashboardEnvironment(environment: Environment, mode: Mode, ports: { workerPort: number; linkPort: number }, live: Record<string, string>) {
   const env: NodeJS.ProcessEnv = {
     ...baseEnvironment(environment.root),
     VIBE_DEV_MODE: mode,
@@ -45,7 +47,9 @@ function dashboardEnvironment(environment: Environment, mode: Mode, workerPort: 
     VIBE_HOST: '127.0.0.1',
     VIBE_PORT: String(environment.port),
     VIBE_WORKER_HOST: '127.0.0.1',
-    VIBE_WORKER_PORT: String(workerPort),
+    VIBE_WORKER_PORT: String(ports.workerPort),
+    VIBE_DEV_LINK_PORT: String(ports.linkPort),
+    VIBE_DEV_CONTROL: devPaths(environment.root).control,
   };
   if (environment.password)
     Object.assign(env, {
@@ -67,6 +71,7 @@ function runnerEnvironment(root: string, mode: Mode): NodeJS.ProcessEnv {
       ),
       PATH: `${devPaths(root).bin}${delimiter}${process.env.PATH ?? ''}`,
       PLAYWRIGHT_BROWSERS_PATH: browsers,
+      ...repositoryAddress(root, process.env),
     };
   const base = baseEnvironment(root);
   // Repository tasks may use local repositories. Other addresses fail at a closed port instead of reaching the network.
@@ -77,6 +82,7 @@ function runnerEnvironment(root: string, mode: Mode): NodeJS.ProcessEnv {
     PLAYWRIGHT_BROWSERS_PATH: browsers,
     GIT_CONFIG_NOSYSTEM: '1',
     GIT_ALLOW_PROTOCOL: 'file:http:https',
+    ...repositoryAddress(root),
     ...Object.fromEntries(['http_proxy', 'https_proxy', 'all_proxy', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY'].map((name) => [name, closed])),
     no_proxy: '127.0.0.1,localhost,::1',
     NO_PROXY: '127.0.0.1,localhost,::1',
@@ -96,13 +102,16 @@ async function installHarnesses(root: string, mode: Mode) {
   const simulator = fileURLToPath(new URL('./simulated-harness.mjs', import.meta.url));
   for (const name of harnesses) {
     let command: string;
-    if (mode === 'simulated') command = `${quote(process.execPath)} ${quote(simulator)} ${name}`;
-    else {
+    let setup = '';
+    if (mode === 'simulated') {
+      setup = `export SIMULATOR_CONTROL=${quote(devPaths(root).control)}\n`;
+      command = `${quote(process.execPath)} ${quote(simulator)} ${name}`;
+    } else {
       const executable = await checkExecutable(name).catch(() => undefined);
       if (!executable) continue;
       command = quote(executable);
     }
-    await writeFile(join(bin, name), `#!/bin/sh\nexec ${command} "$@"\n`);
+    await writeFile(join(bin, name), `#!/bin/sh\n${setup}exec ${command} "$@"\n`);
     await chmod(join(bin, name), 0o755);
   }
 }
@@ -118,10 +127,10 @@ export async function startDashboard(environment: Environment, mode: Mode, live:
   }).catch((error: unknown) => {
     throw new DevError(`The web build failed.\n${error instanceof Error && 'stderr' in error ? String(error.stderr) : String(error)}`);
   });
-  const workerPort = await unusedPort();
-  await startService(root, 'dashboard', ['scripts/dev/dashboard.ts'], dashboardEnvironment(environment, mode, workerPort, live), {
+  const ports = { workerPort: await unusedPort(), linkPort: await unusedPort() };
+  await startService(root, 'dashboard', ['scripts/dev/dashboard.ts'], dashboardEnvironment(environment, mode, ports, live), {
     mode,
-    workerPort,
+    ...ports,
   });
   const client = new DashboardClient(environment);
   try {
@@ -132,6 +141,9 @@ export async function startDashboard(environment: Environment, mode: Mode, live:
     throw error;
   }
 }
+
+/** Whether a scenario has cut the runner off. The simulated network does not exist in live mode. */
+export const disconnected = (root: string, mode: Mode) => mode === 'simulated' && readControl(devPaths(root).control).link === 'down';
 
 /** Pending work belongs to the mode it was created in. */
 export async function requireFinishedWork(client: DashboardClient, state: State, mode: Mode) {
@@ -146,9 +158,20 @@ export async function requireFinishedWork(client: DashboardClient, state: State,
     );
 }
 
-async function readRunner(root: string) {
+export async function readRunner(root: string) {
   const text = await readOptional(join(devPaths(root).runner, 'config.json'));
   return text === undefined ? undefined : RuntimeConfiguration.parse(JSON.parse(text));
+}
+
+/** Whether the dashboard accepts the runner's credential. Asks the dashboard directly, whatever the simulated network does. */
+export async function runnerCredentials(root: string) {
+  const [configuration, dashboard] = [await readRunner(root), await running(root, 'dashboard')];
+  if (!configuration || !dashboard?.workerPort) return false;
+  const { status } = await fetch(`http://127.0.0.1:${dashboard.workerPort}/api/worker/status`, {
+    headers: { authorization: `Bearer ${configuration.credentialId}.${configuration.secret}` },
+  });
+  if (status !== 200 && status !== 401) throw new DevError(`The dashboard rejected the runner with HTTP ${status}.`);
+  return status === 200;
 }
 
 async function pairRunner(client: DashboardClient, state: State, save: (state: State) => Promise<void>, apiUrl: string, env: NodeJS.ProcessEnv) {
@@ -181,24 +204,25 @@ export async function startRunner(client: DashboardClient, state: State, save: (
   const { mode } = dashboard;
   await requireFinishedWork(client, state, mode);
   await installHarnesses(root, mode);
+  await buildRepository(root);
   const env = runnerEnvironment(root, mode);
-  const apiUrl = `http://127.0.0.1:${dashboard.workerPort}`;
+  const apiUrl = `http://127.0.0.1:${(mode === 'simulated' && dashboard.linkPort) || dashboard.workerPort}`;
   state.runnerMode = mode;
   await save(state);
   let configuration = await readRunner(root);
-  if (configuration) {
-    const status = await fetch(`${apiUrl}/api/worker/status`, {
-      headers: { authorization: `Bearer ${configuration.credentialId}.${configuration.secret}` },
-    });
-    if (status.status === 401) configuration = undefined;
-    else if (!status.ok) throw new DevError(`The dashboard rejected the runner with HTTP ${status.status}.`);
-  }
+  if (configuration && !(await runnerCredentials(root))) configuration = undefined;
+  const offline = disconnected(root, mode);
+  if (!configuration && offline) throw new DevError('The runner has to pair again, but a scenario has disconnected it. Reconnect it with scripts/dev.sh scenario next runner-outage, then retry.');
   if (!configuration) await pairRunner(client, state, save, apiUrl, env);
   else if (configuration.apiUrl !== apiUrl)
     // The worker listener gets a free port at each start.
     await writeFile(join(devPaths(root).runner, 'config.json'), JSON.stringify({ ...configuration, apiUrl }), { mode: 0o600 });
   const started = Date.now();
   await startService(root, 'runner', ['apps/runner/src/cli-main.ts', '--state-dir', devPaths(root).runner, 'run'], env, { mode });
+  if (offline) {
+    process.stderr.write('The runner started, but a scenario has disconnected it. See scripts/dev.sh scenario status.\n');
+    return;
+  }
   try {
     await waitUntilReady(
       root,

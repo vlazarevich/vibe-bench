@@ -1,19 +1,22 @@
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { execFile } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { parseEnv, promisify } from 'node:util';
 import { DashboardClient } from '../scripts/dev/client.ts';
-import { portAvailable, readEnvironment, readState, writeState, type Environment } from '../scripts/dev/environment.ts';
+import { devPaths, portAvailable, readEnvironment, readState, writeState, type Environment } from '../scripts/dev/environment.ts';
 import { seed } from '../scripts/dev/seed.ts';
+import { writeControl } from '../scripts/dev/simulator.ts';
+import { copyRepository } from './dev-copies.ts';
 import { GradingOverview } from '../packages/contracts/src/blind-grading.ts';
 import { ConfiguredRunView } from '../packages/contracts/src/configured-runs.ts';
 import { DashboardRuns, DashboardRuntimes } from '../packages/contracts/src/dashboard.ts';
 import { ModelCatalog } from '../packages/contracts/src/model-catalog.ts';
 import { ResultsData } from '../packages/contracts/src/results.ts';
+import { runs, suites } from '../scripts/dev/dataset.ts';
 import { SuiteList, SuiteView } from '../packages/contracts/src/suites.ts';
 
 const exec = promisify(execFile);
@@ -66,22 +69,7 @@ beforeAll(async () => {
   directory = await mkdtemp(join(tmpdir(), 'vibe dev '));
   primary = join(directory, 'primary');
   other = join(directory, 'other');
-  const { stdout } = await exec('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard']);
-  for (const file of stdout.split('\0').filter(Boolean)) {
-    if (!(await exists(file))) continue;
-    await mkdir(dirname(join(primary, file)), { recursive: true });
-    await cp(file, join(primary, file));
-  }
-  const git = (...args: string[]) => exec('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: primary });
-  await git('init', '-q', '-b', 'main');
-  await git('add', '.');
-  await git('commit', '-qm', 'Copy');
-  await git('worktree', 'add', '-q', '-b', 'other', other);
-  for (const root of [primary, other]) await symlink(resolve('node_modules'), join(root, 'node_modules'));
-
-  let portBase = 0;
-  do portBase = 20_000 + Math.floor(Math.random() * 10_000);
-  while (!(await Promise.all([1, 2, 3].map((slot) => portAvailable(portBase + slot)))).every(Boolean));
+  const portBase = await copyRepository(primary, { other });
   await mkdir(join(primary, '.local'));
   await writeFile(join(primary, '.local/dev.json'), JSON.stringify({
     worktreeOrigin: 'https://wt{slot}.dev.example',
@@ -149,8 +137,8 @@ test('worktrees start side by side, offline, with separate addresses, access, an
   expect(await (await fetch(`${local.origin}/api/dashboard/runs`)).json()).toEqual([]);
 
   const client = await connect(primary);
-  expect(await client.get('/api/dashboard/runs', DashboardRuns)).toMatchObject([{ state: 'done', gradings: 1, tasks: { total: 4, passed: 4 } }]);
-  expect((await client.get('/api/results?source=live&from=2000-01-01&to=2100-01-01', ResultsData)).observations).toHaveLength(24);
+  expect(await client.get('/api/dashboard/runs', DashboardRuns)).toHaveLength(runs.length);
+  expect((await client.get('/api/results?source=live&from=2000-01-01&to=2100-01-01', ResultsData)).observations.length).toBeGreaterThan(400);
   expect((await client.get('/api/model-catalog', ModelCatalog)).models.map((model) => model.name)).toContain('Meridian (simulated)');
   for (const root of [primary, other]) {
     const runtimes = await (await connect(root)).get('/api/dashboard/runtimes', DashboardRuntimes);
@@ -172,7 +160,7 @@ test('worktrees start side by side, offline, with separate addresses, access, an
 test('restarts, repeated seeding, runner control, and re-pairing keep existing work', async () => {
   const before = await environment(primary);
   let client = await connect(primary);
-  const [listed] = await client.get('/api/suites', SuiteList);
+  const listed = (await client.get('/api/suites', SuiteList)).find((entry) => entry.title === 'Everyday writing');
   const suite = await client.get(`/api/suites/${listed!.suiteId}`, SuiteView);
   // Removing the seed's own identifiers must not make the seed add a second suite.
   const definition = { ...suite.content.definition, title: 'Edited by a reviewer', categories: [] };
@@ -186,7 +174,7 @@ test('restarts, repeated seeding, runner control, and re-pairing keep existing w
   // An exited process stays visible until its parent reaps it.
   await expect.poll(() => exists(`/proc/${runner}`)).toBe(false);
   expect(await ok(primary, 'ls')).toContain('simulated, runner stopped');
-  expect((await dev(primary, 'seed')).stderr).toContain('runner start');
+  expect((await dev(primary, 'seed', '--workflow')).stderr).toContain('runner start');
   const [runtime] = await client.get('/api/dashboard/runtimes', DashboardRuntimes);
   expect((await client.attempt('POST', `/api/runtimes/${runtime!.id}/revoke`, {})).status).toBe(200);
   await ok(primary, 'runner', 'start');
@@ -202,8 +190,10 @@ test('restarts, repeated seeding, runner control, and re-pairing keep existing w
   await ok(primary, 'seed');
   expect(await environment(primary)).toEqual(before);
   client = await connect(primary);
-  expect((await client.get('/api/suites', SuiteList)).map((entry) => entry.title)).toEqual(['Edited by a reviewer']);
-  expect(await client.get('/api/dashboard/runs', DashboardRuns)).toMatchObject([{ gradings: 1 }]);
+  const titles = (await client.get('/api/suites', SuiteList)).map((entry) => entry.title);
+  expect(titles).toHaveLength(suites.length);
+  expect(titles).toContain('Edited by a reviewer');
+  expect(await client.get('/api/dashboard/runs', DashboardRuns)).toHaveLength(runs.length);
 }, 150_000);
 
 test('a failing or unknown machine setting is reported without its value and changes nothing', async () => {
@@ -228,21 +218,41 @@ test('a failing or unknown machine setting is reported without its value and cha
   }
 }, 30_000);
 
-test('an interrupted seed continues its own records', async () => {
+test('an interrupted workflow continues its own records, and a direct load is refused as a whole while the runner works', async () => {
   const interrupted = await connect(other);
   const post = interrupted.post.bind(interrupted);
   interrupted.post = (path, schema, body) => (path.endsWith('/submit') ? Promise.reject(new Error('interrupted')) : post(path, schema, body));
-  await expect(seed(interrupted, (await readState(other))!, (state) => writeState(other, state))).rejects.toThrow('interrupted');
-  await ok(other, 'seed');
-  await ok(other, 'seed');
+  await expect(seed(interrupted, (await readState(other))!, (state) => writeState(other, state), 'workflow')).rejects.toThrow('interrupted');
   const client = await connect(other);
-  expect(await client.get('/api/suites', SuiteList)).toHaveLength(1);
-  const runs = await client.get('/api/dashboard/runs', DashboardRuns);
-  expect(runs).toHaveLength(1);
-  const gradings = await client.get(`/api/configured-runs/${runs[0]!.id}/gradings`, GradingOverview);
-  expect(gradings).toMatchObject([{ graded: 24, total: 24 }]);
-  expect(gradings[0]!.submittedAt).not.toBeNull();
-}, 60_000);
+  const [first] = await client.get('/api/dashboard/runs', DashboardRuns);
+  expect(first).toMatchObject({ state: 'done', gradings: 0 });
+
+  // Someone's own run occupies the runner until its model answers.
+  const { snapshot } = await client.get(`/api/configured-runs/${first!.id}`, ConfiguredRunView);
+  const prompts = snapshot.content.definition.categories.flatMap((category) => category.tasks.map((task) => task.prompt));
+  writeControl(devPaths(other).control, { link: 'up', failing: [], held: prompts });
+  const own = await client.post('/api/configured-runs', ConfiguredRunView, {
+    requestId: crypto.randomUUID(), contentId: snapshot.content.contentId, runtimeId: snapshot.runtimeId, selection: { kind: 'all' }, entrants: snapshot.entrants, source: 'live',
+  });
+  const ownState = async () => (await client.get('/api/dashboard/runs', DashboardRuns)).find((run) => run.id === own.runId)?.state;
+  await expect.poll(ownState, { timeout: 20_000 }).toBe('running');
+  const refused = await dev(other, 'seed');
+  expect(refused.code).toBe(1);
+  expect(refused.stderr).toContain('Nothing was loaded');
+  expect(await client.get('/api/dashboard/runs', DashboardRuns)).toHaveLength(2);
+  expect((await client.get(`/api/configured-runs/${first!.id}/gradings`, GradingOverview)).filter((entry) => entry.submittedAt)).toEqual([]);
+  writeControl(devPaths(other).control, { link: 'up', failing: [], held: [] });
+  await expect.poll(ownState, { timeout: 40_000 }).toBe('done');
+
+  await ok(other, 'seed');
+  const loaded = await ok(other, 'state');
+  await ok(other, 'seed');
+  expect(await ok(other, 'state')).toBe(loaded);
+  expect(await client.get('/api/suites', SuiteList)).toHaveLength(suites.length);
+  expect(await client.get('/api/dashboard/runs', DashboardRuns)).toHaveLength(runs.length + 1);
+  const gradings = await client.get(`/api/configured-runs/${first!.id}/gradings`, GradingOverview);
+  expect(gradings.map((entry) => entry.submittedAt === null)).toEqual([false, false]);
+}, 120_000);
 
 test('--live switches harnesses and catalog together on the same data and never picks up pending work', async () => {
   let client = await connect(primary);
@@ -277,7 +287,7 @@ test('--live switches harnesses and catalog together on the same data and never 
   expect((await variables(await pid(primary, 'runner'))).DATABASE_URL).toBeUndefined();
   expect((await client.get('/api/dashboard/runs', DashboardRuns)).map((run) => run.id)).toContain(finished!.id);
   expect(await client.get('/api/dashboard/runtimes', DashboardRuntimes)).toMatchObject([{ id: state!.runtimeId, state: 'ready' }]);
-  expect((await dev(primary, 'seed')).stderr).toContain('simulated harnesses');
+  expect((await dev(primary, 'seed')).stderr).toContain('simulated services');
 
   expect(await readFile(join(primary, '.env'), 'utf8')).not.toContain('machine-key');
 
@@ -296,8 +306,8 @@ test('reset restores one environment and leaves its settings and the other workt
   await writeFile(join(primary, '.local/notes'), 'mine');
   await ok(primary, 'reset');
   const client = await connect(primary);
-  expect((await client.get('/api/suites', SuiteList)).map((suite) => suite.title)).toEqual(['Everyday tasks (sample)']);
-  expect(await client.get('/api/dashboard/runs', DashboardRuns)).toHaveLength(1);
+  expect((await client.get('/api/suites', SuiteList)).map((suite) => suite.title)).toContain('Everyday writing');
+  expect(await client.get('/api/dashboard/runs', DashboardRuns)).toHaveLength(runs.length);
   expect(await readFile(join(primary, '.env'), 'utf8')).toBe(settings);
   expect(await readFile(join(primary, '.local/notes'), 'utf8')).toBe('mine');
   expect(await pid(other, 'dashboard')).toBe(untouched);
@@ -306,7 +316,7 @@ test('reset restores one environment and leaves its settings and the other workt
   process.kill(await pid(primary, 'dashboard'), 'SIGKILL');
   await setTimeout(200);
   await ok(primary, 'up');
-  expect((await (await connect(primary)).get('/api/suites', SuiteList))).toHaveLength(1);
+  expect((await (await connect(primary)).get('/api/suites', SuiteList))).toHaveLength(suites.length);
 
   // The environment outlives the session that started it, even when systemd stops that whole session.
   // Hosts without a systemd user session, such as some CI machines, have no such scope to stop.

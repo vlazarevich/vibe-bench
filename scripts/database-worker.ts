@@ -4,6 +4,7 @@ import EmbeddedPostgres from 'embedded-postgres';
 import pg from 'pg';
 import { setTimeout } from 'node:timers/promises';
 import { z } from 'zod';
+import { localDatabaseUrl } from './local-database.ts';
 
 const [directory, port] = z.tuple([z.string().min(1), z.coerce.number().int().min(1).max(65535)]).parse(process.argv.slice(2));
 let stopping = false;
@@ -16,7 +17,7 @@ process.once('SIGTERM', requestStop);
 process.stdout.on('error', requestStop);
 process.stderr.on('error', requestStop);
 const record = (message: unknown) => { if (!process.stderr.destroyed) process.stderr.write(String(message)); };
-const url = `postgres://vibe:local-only@127.0.0.1:${port}/postgres`;
+const url = localDatabaseUrl(port);
 const database = new EmbeddedPostgres({ databaseDir: directory, user: 'vibe', password: 'local-only', port, persistent: true, initdbFlags: ['--encoding=UTF8'], postgresFlags: ['-h', '127.0.0.1'], onLog: record, onError: record });
 try {
   await mkdir(dirname(directory), { recursive: true });
