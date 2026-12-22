@@ -12,7 +12,7 @@ Documentation and contracts describe the current system. The schemas in `package
 
 ## Workflow
 
-Every change needs an issue, an isolated worktree and branch, and a PR to protected `main`. Follow the [development workflow](docs/agent-workflow.md) for design approval, independent review, acceptance, merge, and cleanup. Follow the caller's instructions on what you may do, including any hold on commits, merges, releases, or deployments.
+Every change needs an issue, an isolated worktree and branch, and a PR to protected `main`. Follow the [development workflow](docs/agent-workflow.md) for issue type and status, design approval, independent review, acceptance, merge, and cleanup. Only the owner marks an issue Done or closes it as completed. Follow the caller's instructions on what you may do, including any hold on commits, merges, releases, or deployments.
 
 Run and inspect the application with `scripts/dev.sh`, which is offline by default. See [development environments](docs/development.md). Do not use `--live` without explicit authorization.
 

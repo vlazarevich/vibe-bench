@@ -4,7 +4,27 @@ This workflow applies to every change, by people and agents. Match the effort to
 
 ## Track the issue
 
-Find the GitHub issue for the task, or create one before implementation, even for a spontaneous request. It records the scope and acceptance criteria. Keep progress and outcomes there, not in the repository. Temporary working notes belong under ignored `.local/`.
+Find the GitHub issue for the task, or create one before implementation, even for a spontaneous request. Describe the purpose, scope, relevant exclusions, and acceptance criteria. Keep meaningful progress, decisions, acceptance evidence, and outcomes there, not in the repository. Temporary working notes belong under ignored `.local/`.
+
+Set GitHub's own **Type** when creating the issue: Feature, Improvement, Bug, Research, Process, or Task. Keep its **Status** accurate:
+
+| Status | When |
+| --- | --- |
+| Backlog | Not planned yet |
+| Todo | Planned |
+| In progress | From the start of work until deployment, including after the merge |
+| In review | Deployed, and waiting for the owner to confirm it in production |
+| Done | Confirmed in production. Only the owner sets this or closes an issue as completed. |
+
+Not planned and Duplicate are for issues that will not be done, not steps toward Done. Assign a milestone when the issue is included in a release.
+
+```sh
+gh issue create --type Improvement --title '<title>' --body-file <file>
+gh api -X PATCH 'repos/{owner}/{repo}/issues/<number>' -f status='In progress' --jq '[.type.name, .status.name]'
+gh issue edit <number> --milestone '<release>'
+```
+
+The second command prints the type and status now set. A new issue starts in Backlog.
 
 Issues, PRs, and comments are public. Leave out credentials, private details, and local paths.
 
@@ -24,7 +44,7 @@ Otherwise proceed without approval. Examples are reusing a filter, rearranging a
 
 Keep the PR focused on one verifiable outcome. Update affected contracts, tests, and guidance in the same PR. Run `pnpm check:fast` while working and `pnpm check:affected` before review, and demonstrate the requested behavior. [Verification](verification.md) explains what each covers.
 
-Reference the issue with `Refs #<number>`. Do not use closing keywords such as `Fixes` or `Closes`; merging must not close the issue. Describe the behavior, the verification, and anything unverified. No template is required. Distinguish deterministic fixtures from live evidence.
+Reference the issue with `Refs #<number>`. Do not use closing keywords such as `Fixes` or `Closes`; neither merging nor deployment may close the issue. Describe the behavior, the verification, and anything unverified. No template is required. Distinguish deterministic fixtures from live evidence.
 
 ## Review independently
 
@@ -40,7 +60,7 @@ Acceptance checks the result against the issue and contracts, independently of t
 
 Leave the worktree and its development environment running. Hand off the issue, branch, reviewed commit, review resolution, check results, application address and prepared data where relevant, verification steps, and known limitations.
 
-The acceptor records the revision checked, what they observed, and what remains uncertain, then accepts, requests corrections, or escalates.
+The acceptor records the revision checked, what they observed, and what remains uncertain, then accepts, requests corrections, or escalates. Record the acceptance on the PR and on each issue it references.
 
 ## Merge
 
@@ -56,11 +76,11 @@ Do not bypass branch protection or failed checks with administrator privileges. 
 
 ## Finish and clean up
 
-Work is done once it is verified, independently accepted, and merged. Record the outcome on the issue, then close it manually.
+After the merge, record the outcome on the issue and leave it open and In progress. After its deployment, record the deployed version and move it to In review. The owner confirms it in production, then sets Done.
 
-After the merge, coordinate cleanup with whoever still uses the environment. Run `scripts/dev.sh down`, then remove the worktree and branch. Whoever or whatever created the worktree removes it.
+After the last step you are authorized to do, coordinate cleanup with whoever still uses the environment. Run `scripts/dev.sh down`, then remove the worktree and branch. Whoever or whatever created the worktree removes it.
 
-[Releases](releases.md) and [deployments](deployment.md) are separate from completing an issue.
+[Releases](releases.md) and [deployments](deployment.md) need their own authorization and are tracked separately. Merging a change does not authorize either.
 
 ## Report blocks
 
