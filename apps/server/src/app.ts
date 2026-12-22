@@ -49,6 +49,7 @@ import {
 } from './features/blind-grading.ts';
 import { handleErrors, parseRequest } from './http-errors.ts';
 import type { FailureLog } from './diagnostics.ts';
+import { BuildInfo } from '../../../packages/contracts/src/build.ts';
 import {
   ContentId,
   CreateSuite,
@@ -61,6 +62,7 @@ import { createSuite, listSuites, readSuite, readSuiteContent, saveSuite, suiteH
 
 export async function createApp({
   pool,
+  build,
   webRoot,
   ready = () => true,
   // Blank settings mean unset; compose and env files pass empty strings for omitted values.
@@ -72,6 +74,8 @@ export async function createApp({
   log,
 }: {
   pool: pg.Pool;
+  /** Omitted only where nothing depends on the version. */
+  build?: BuildInfo;
   webRoot?: string;
   ready?: () => boolean;
   password?: string;
@@ -125,7 +129,15 @@ export async function createApp({
       return reply.code(403).send({ error: 'Same-origin request required' });
     const path = request.url.split('?')[0] ?? '';
     const publicPath =
-      ['/api/health', '/api/access/session', '/api/access/login', '/api/access/logout', '/login', '/'].includes(path) ||
+      [
+        '/api/health',
+        '/api/version',
+        '/api/access/session',
+        '/api/access/login',
+        '/api/access/logout',
+        '/login',
+        '/',
+      ].includes(path) ||
       /^\/assets\/[a-zA-Z0-9._-]+$/.test(path) ||
       // Preview files are authorized only by their capability token; the route ignores cookies.
       /^\/preview\/[A-Za-z0-9_-]{43}\//.test(path);
@@ -141,12 +153,13 @@ export async function createApp({
     )
       return reply.code(401).send({ error: 'Dashboard login required' });
   });
-  handleErrors(app, { log, issues: true });
+  handleErrors(app, { log, issues: true, build });
   app.get('/api/health', async (_request, reply) => {
     if (!ready()) return reply.code(503).send({ ok: false });
     await pool.query('SELECT 1');
     return { ok: true };
   });
+  app.get('/api/version', async () => BuildInfo.parse(build ?? { version: '0.0.0', commit: null }));
   registerWorkerRoutes(app, pool);
   app.get('/api/access/session', async (request) => ({
     passwordRequired: access.passwordRequired,

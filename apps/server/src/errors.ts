@@ -1,4 +1,8 @@
 export class Conflict extends Error {}
 export class NotFound extends Error {}
-/** A worker request uses a different wire protocol; the runner must be updated. */
-export class UnsupportedProtocol extends Error {}
+/** The runner uses another protocol than this dashboard. `runner` is null when it sent something unreadable. */
+export class UnsupportedProtocol extends Error {
+  constructor(readonly runner: number | null) {
+    super('Unsupported runner protocol');
+  }
+}

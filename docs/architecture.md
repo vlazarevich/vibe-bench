@@ -55,6 +55,7 @@ The development toolchain is the Node version in `.node-version` and the pnpm ve
 | `packages/contracts/src/suites.ts` | Suite content, draft readiness, ratings, authoring schemas |
 | `packages/contracts/src/access.ts` | Pairing enrollment, credentials, private configuration |
 | `packages/contracts/src/runtime.ts` | Tool discovery observations and receipts |
+| `packages/contracts/src/protocol.ts`, `build.ts` | Protocol header and upgrade instructions, version and commit |
 | `packages/contracts/src/configured-runs.ts`, `work.ts`, `task-io.ts` | Run inputs, lifecycle, assignments, outcomes, repository declarations |
 | `packages/contracts/src/blind-grading.ts` | Anonymous navigation, result cards, criterion judgments |
 | `packages/contracts/src/artifact-viewer.ts` | Result presentations and preview grants |
@@ -80,6 +81,7 @@ The development toolchain is the Node version in `.node-version` and the pnpm ve
 | `scripts/local-database.ts`, `database-worker.ts` | Embedded PostgreSQL lifetime |
 | `scripts/dev.sh`, `scripts/dev/` | [Development environments](development.md), sample data, scenarios, simulated harnesses, network, and catalog |
 | `scripts/vercel-handler.ts`, `vercel-config.ts`, `build-vercel.mjs` | Vercel function |
+| `scripts/build-info.ts`, `release.ts` | Version and commit of a build, release assembly and verification |
 | `scripts/build-*.mjs`, `install-*.sh`, `Dockerfile`, `deploy/` | Builds, installers, container, compose, Caddy, and systemd files |
 
 Framework objects and database rows stay in their owning modules. Browser code imports only the management or anonymous schemas it needs.
@@ -117,6 +119,6 @@ The runner is not a sandbox. A harness can do whatever its own permissions allow
 - [Artifacts and result viewing](contracts/artifacts-evaluation.md)
 - [Blind grading](contracts/blind-grading.md)
 - [Results and model catalog](contracts/results.md)
-- [Server errors](contracts/server-errors.md)
+- [Server errors, version, and upgrades](contracts/server-errors.md)
 
 Terms are defined in the [glossary](glossary.md).

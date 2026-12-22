@@ -1,6 +1,7 @@
 import type { FastifyError, FastifyInstance } from 'fastify';
 import type { z } from 'zod';
-import { WORK_PROTOCOL } from '../../../packages/contracts/src/work.ts';
+import type { BuildInfo } from '../../../packages/contracts/src/build.ts';
+import { protocolMismatch } from '../../../packages/contracts/src/protocol.ts';
 import { describeError, logFailure, type FailureLog } from './diagnostics.ts';
 import { Conflict, NotFound, UnsupportedProtocol } from './errors.ts';
 import { Throttled, Unauthorized } from './features/access.ts';
@@ -21,7 +22,7 @@ export function parseRequest<T>(schema: z.ZodType<T>, value: unknown): T {
 /** Maps expected errors to client responses. Anything else is logged and answered with a generic 500 and its request ID. */
 export function handleErrors(
   app: FastifyInstance,
-  { log = logFailure, issues }: { log?: FailureLog | undefined; issues: boolean },
+  { log = logFailure, issues, build }: { log?: FailureLog | undefined; issues: boolean; build?: BuildInfo | undefined },
 ) {
   app.setErrorHandler<FastifyError | Error>((error, request, reply) => {
     if (error instanceof InvalidRequest)
@@ -31,9 +32,7 @@ export function handleErrors(
       return reply.code(429).header('Retry-After', '900').send({ error: 'Too many login attempts. Try again later.' });
     if (error instanceof Conflict) return reply.code(409).send({ error: error.message });
     if (error instanceof UnsupportedProtocol)
-      return reply
-        .code(426)
-        .send({ error: `Update vibe-runner: this dashboard requires worker protocol ${WORK_PROTOCOL}` });
+      return reply.code(426).send({ error: protocolMismatch(error.runner, build?.version) });
     if (error instanceof NotFound) return reply.code(404).send({ error: 'Not found' });
     if (error instanceof Error && 'statusCode' in error) {
       if (error.statusCode === 400) return reply.code(400).send({ error: 'Invalid request' });

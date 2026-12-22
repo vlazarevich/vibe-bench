@@ -7,6 +7,7 @@ import { chmod, copyFile, mkdir, readFile, readdir, rm, writeFile } from 'node:f
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
+import { buildInfo } from './build-info.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -106,5 +107,5 @@ export async function buildRuntime({
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  await buildRuntime({ version: process.argv[2] ?? 'v0.0.0-dev' });
+  await buildRuntime({ version: `v${buildInfo().version}` });
 }

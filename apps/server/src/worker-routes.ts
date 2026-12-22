@@ -12,20 +12,31 @@ import {
   WORK_BODY_LIMIT,
   WORK_PROTOCOL,
 } from '../../../packages/contracts/src/work.ts';
+import { PROTOCOL_HEADER } from '../../../packages/contracts/src/protocol.ts';
 import { registerRuntime, touchRuntime } from './features/runtimes.ts';
 import { claimRun, acceptPreparation, acceptAttemptReport, acceptArtifactChunk } from './features/configured-runs.ts';
 import { authenticateRuntime, redeemEnrollment, revokeRuntime, Unauthorized } from './features/access.ts';
 import { UnsupportedProtocol } from './errors.ts';
 import { parseRequest } from './http-errors.ts';
 
-/** Work bodies name their protocol; an older runner gets an explicit upgrade error instead of a schema failure. */
+/** Work bodies name their protocol too; a mismatch gets upgrade instructions instead of a schema failure. */
 function work<T>(schema: z.ZodType<T>, body: unknown): T {
   const declared = z.object({ protocol: z.number() }).safeParse(body);
-  if (declared.success && declared.data.protocol !== WORK_PROTOCOL) throw new UnsupportedProtocol();
+  if (declared.success && declared.data.protocol !== WORK_PROTOCOL)
+    throw new UnsupportedProtocol(declared.data.protocol);
   return parseRequest(schema, body);
 }
 
 export function registerWorkerRoutes(app: FastifyInstance, pool: pg.Pool) {
+  // Checked before authentication, so that pairing stops before it consumes an enrollment token.
+  // Any runner may still revoke its credential.
+  app.addHook('onRequest', async (request) => {
+    const declared = request.headers[PROTOCOL_HEADER];
+    const path = request.url.split('?')[0] ?? '';
+    if (declared === undefined || !path.startsWith('/api/worker/') || path === '/api/worker/revoke') return;
+    const protocol = /^\d{1,6}$/.test(String(declared)) ? Number(declared) : null;
+    if (protocol !== WORK_PROTOCOL) throw new UnsupportedProtocol(protocol);
+  });
   app.post('/api/worker/heartbeat', async (request) => {
     const runtimeId = await authenticateRuntime(pool, request.headers.authorization);
     const { runId } = parseRequest(z.object({ runId: ConfiguredRunId.optional() }).strict(), request.body);

@@ -1,11 +1,11 @@
-name: runtime release
+name: release
 on:
   push:
     tags: ['v*']
 permissions:
   contents: read
 concurrency:
-  group: runtime-release-${{ github.ref }}
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   verify:
@@ -16,12 +16,15 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
-      - name: Require a release tag on main
+      # A published version is never rebuilt or replaced. Drafts are invisible to this token and may be retried.
+      - name: Refuse a published version
         env:
+          GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]]
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+          status=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG")
+          [ "$status" = 404 ] || { echo "::error::$RELEASE_TAG is already published, or its state is unknown (HTTP $status)."; exit 1; }
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           version: 11.22.0
@@ -30,65 +33,135 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm check
-      - name: Compile the standalone runtime
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: pnpm build:runtime "$RELEASE_TAG"
-      - run: pnpm test:binary
-      - name: Package the self-hosted dashboard
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: pnpm build:dashboard "$RELEASE_TAG"
-      - name: Collect release assets with one checksum file
+      - name: Require a tag on main that matches package.json and has release notes
         env:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          mkdir release
-          cp dist/runtime/vibe-runner-*-linux-x64.tar.gz dist/runtime/install-runtime.sh release/
-          cp dist/dashboard/vibe-bench-dashboard-*-linux-x64.tar.gz dist/dashboard/install-dashboard.sh release/
-          # The release's compose file defaults to its own image and has no source build to fall back on.
-          sed -e "s/\${VIBE_VERSION:-latest}/\${VIBE_VERSION:-$RELEASE_TAG}/" -e '/^    build:$/,/^      context: \.\.\/\.\.$/d' deploy/docker/compose.yml > release/compose.yml
-          grep -qF "\${VIBE_VERSION:-$RELEASE_TAG}" release/compose.yml
-          ! grep -q 'build:' release/compose.yml
-          cp deploy/docker/Caddyfile release/Caddyfile
-          cp deploy/docker/.env.example release/compose.env.example
-          cat dist/runtime/SHA256SUMS dist/dashboard/SHA256SUMS > release/SHA256SUMS
-          (cd release && sha256sum compose.yml Caddyfile compose.env.example >> SHA256SUMS)
-          (cd release && sha256sum --check SHA256SUMS)
+          git merge-base --is-ancestor HEAD origin/main
+          pnpm release check "$RELEASE_TAG"
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm check
+      - run: pnpm build:runtime
+      - run: pnpm test:binary
+      - run: pnpm build:dashboard
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: archives-linux-x64
+          if-no-files-found: error
+          path: |
+            dist/runtime/*.tar.gz
+            dist/runtime/install-runtime.sh
+            dist/dashboard/*.tar.gz
+            dist/dashboard/install-dashboard.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: release-failure
+          path: .artifacts/
+
+  image:
+    name: Test and push the image, then verify the release files
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+    env:
+      RELEASE_TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # A published version is never rebuilt or replaced. Drafts are invisible to this token and may be retried.
+      - name: Refuse a published version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          status=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG")
+          [ "$status" = 404 ] || { echo "::error::$RELEASE_TAG is already published, or its state is unknown (HTTP $status)."; exit 1; }
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11.22.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build the image
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+          commit=$(git rev-parse HEAD)
+          docker build \
+            --build-arg "VIBE_COMMIT=$commit" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.version=$RELEASE_TAG" \
+            --label "org.opencontainers.image.revision=$commit" \
+            -t "$image:$RELEASE_TAG" .
+      - name: Test the image with compose before anyone can pull it
+        run: VIBE_SMOKE_IMAGE="$IMAGE:$RELEASE_TAG" sh scripts/smoke-compose.sh
+      - name: Push the tested image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$RELEASE_TAG"
+          digest=$(docker buildx imagetools inspect "$IMAGE:$RELEASE_TAG" --format '{{json .Manifest}}' | jq -r .digest)
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "IMAGE_DIGEST=$digest" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: archives-linux-x64
+          path: dist
+      - run: pnpm release assemble --image "$IMAGE@$IMAGE_DIGEST"
+      - run: pnpm release verify
+      - name: Test the release's own compose file with the pushed image
+        run: |
+          docker image rm "$IMAGE:$RELEASE_TAG"
+          VIBE_SMOKE_RELEASE="$PWD/dist/release" sh scripts/smoke-compose.sh
+      - name: Write the release notes
+        run: node_modules/.bin/tsx scripts/release.ts notes "$RELEASE_TAG" --image "$IMAGE@$IMAGE_DIGEST" > dist/release-notes.md
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-linux-x64
           if-no-files-found: error
-          path: release/*
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: failure()
-        with:
-          name: runtime-release-failure
-          path: .artifacts/
+          path: |
+            dist/release/*
+            dist/release-notes.md
+
   draft:
     name: Prepare GitHub Release draft
-    needs: verify
+    needs: image
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+    env:
+      RELEASE_TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release-linux-x64
-          path: release
+      - name: Require that anyone can pull the image
+        run: |
+          image=$(sed -nE 's/^ *image: \$\{VIBE_IMAGE:-ghcr\.io\/([^}]+)\}:\$\{VIBE_VERSION:-[^@]+@(sha256:[0-9a-f]{64})\}$/\1 \2/p' release/compose.yml)
+          read -r name digest <<< "$image"
+          token=$(curl -fsS "https://ghcr.io/token?scope=repository:$name:pull" | jq -r .token) &&
+            curl -fsS -o /dev/null -H "Authorization: Bearer $token" \
+              -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json' \
+              "https://ghcr.io/v2/$name/manifests/$digest" ||
+            { echo "::error::ghcr.io/$name@$digest cannot be pulled without logging in. Make the package public in its settings, then rerun this job."; exit 1; }
       - name: Create or update the unpublished release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ github.ref_name }}
         run: |
+          prerelease=()
+          if [[ "$RELEASE_TAG" == *-* ]]; then prerelease=(--prerelease); fi
           if gh release view "$RELEASE_TAG" --json isDraft > release.json 2>/dev/null; then
             test "$(jq -r .isDraft release.json)" = true
             gh release upload "$RELEASE_TAG" release/* --clobber
-          elif [[ "$RELEASE_TAG" == *-* ]]; then
-            gh release create "$RELEASE_TAG" release/* --verify-tag --generate-notes --draft --prerelease
+            gh release edit "$RELEASE_TAG" --notes-file release-notes.md
           else
-            gh release create "$RELEASE_TAG" release/* --verify-tag --generate-notes --draft
+            gh release create "$RELEASE_TAG" release/* --verify-tag --title "$RELEASE_TAG" --notes-file release-notes.md --draft "${prerelease[@]}"
           fi

@@ -6,7 +6,7 @@ name: vibe-bench
 
 services:
   postgres:
-    image: postgres:18
+    image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
     restart: unless-stopped
     environment:
       POSTGRES_USER: vibe
@@ -24,6 +24,8 @@ services:
     image: ${VIBE_IMAGE:-ghcr.io/vlazarevich/vibe-bench}:${VIBE_VERSION:-latest}
     build:
       context: ../..
+      args:
+        VIBE_COMMIT: ${VIBE_COMMIT:-}
     restart: unless-stopped
     init: true
     stop_grace_period: 60s
@@ -45,7 +47,7 @@ services:
       default:
 
   caddy:
-    image: caddy:2
+    image: caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
     profiles: [https]
     restart: unless-stopped
     depends_on:

@@ -15,6 +15,7 @@ import {
   clearState,
   workerPost,
   RequestRejected,
+  UpgradeRequired,
 } from './configuration.ts';
 import { onboard, AcknowledgedCapabilities, Status } from './onboarding.ts';
 import { runWorkerOnce } from './execution.ts';
@@ -89,12 +90,15 @@ async function status(stateRoot: string) {
       throw error;
     }
     let authority = 'paired';
+    let action: string | undefined;
     try {
       const current = Status.parse(await workerPost(configuration, '/api/worker/status'));
       if (current.runtimeId !== configuration.runtimeId) throw new Error('Dashboard runtime identity mismatch');
     } catch (error) {
-      authority =
-        error instanceof RequestRejected && error.status === 401
+      if (error instanceof UpgradeRequired) action = error.message;
+      authority = action
+        ? 'incompatible version'
+        : error instanceof RequestRejected && error.status === 401
           ? 'rejected or revoked credentials'
           : 'dashboard unreachable';
     }
@@ -107,7 +111,7 @@ async function status(stateRoot: string) {
       if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
     }
     process.stdout.write(
-      `${JSON.stringify({ status: authority, runtimeId: configuration.runtimeId, dashboard: configuration.apiUrl, capabilities }, null, 2)}\n`,
+      `${JSON.stringify({ status: authority, action, runtimeId: configuration.runtimeId, dashboard: configuration.apiUrl, capabilities }, null, 2)}\n`,
     );
   } finally {
     await release();
@@ -156,7 +160,10 @@ async function run(stateRoot: string, once: boolean) {
         if (result.kind === 'finished') refreshed = false;
         failures = 0;
       } catch (error) {
-        if (error instanceof Interrupted || (error instanceof RequestRejected && [401, 409].includes(error.status)))
+        if (
+          error instanceof Interrupted ||
+          (error instanceof RequestRejected && [401, 409, 426].includes(error.status))
+        )
           throw error;
         failures++;
         process.stderr.write(

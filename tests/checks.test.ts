@@ -62,7 +62,8 @@ test('a change selects the tests that reach it, including through started proces
     expect.arrayContaining(['access', 'dev-scenarios', 'vercel']),
   );
   expect(names(choose('scripts/database-worker.ts').tests)).toContain('database-lifecycle');
-  expect(names(choose('scripts/install-dashboard.sh').tests)).toEqual(['dashboard-release']);
+  expect(names(choose('scripts/install-dashboard.sh').tests)).toContain('dashboard-release');
+  expect(names(choose('tests/fixtures/databases/008.sql').tests)).toEqual(['database-upgrade']);
   expect(names(choose('Dockerfile').tests)).toEqual(['toolchain']);
   expect(names(choose('tests/fixtures/process-tree.mjs').tests)).toEqual(['processes']);
   expect(names(choose('scripts/dev/scenarios.ts').tests)).toEqual(

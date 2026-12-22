@@ -24,6 +24,11 @@ jobs:
       - run: pnpm check
       - run: pnpm build:runtime
       - run: pnpm test:binary
+      # A release is only assembled from a tag, so prove here that its files can be built and run.
+      # The placeholder digest stands for the image, which the container smoke test covers.
+      - run: pnpm build:dashboard
+      - run: pnpm release assemble --image "ghcr.io/example/vibe-bench@sha256:$(printf '0%.0s' {1..64})"
+      - run: pnpm release verify
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:

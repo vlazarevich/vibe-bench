@@ -604,7 +604,9 @@ test('artifact chunks assemble multi-chunk outputs, enforce authority and alignm
     await (
       await post('/api/worker/claims', { protocol: 1, requestId: randomUUID(), runtimeId: input.runtimeId }, workerUrl)
     ).json(),
-  ).toEqual({ error: 'Update vibe-runner: this dashboard requires worker protocol 2' });
+  ).toEqual({
+    error: expect.stringMatching(/^Update vibe-runner to the dashboard's release.* protocol 1, .* protocol 2\./),
+  });
   expect((await post('/api/worker/artifact-chunks', { ...first, attemptId: randomUUID() }, workerUrl)).status).toBe(
     409,
   );

@@ -1,4 +1,4 @@
-# Server errors
+# Operating the server
 
 `apps/server/src/http-errors.ts` maps errors to responses on the dashboard and worker listeners. `diagnostics.ts` writes the log.
 
@@ -19,3 +19,13 @@ An example line, wrapped here for reading:
 A PostgreSQL error code is a [SQLSTATE](https://www.postgresql.org/docs/18/errcodes-appendix.html). To investigate a report, copy `X-Request-Id` from the failed response in the browser's network panel and search the dashboard's log for it.
 
 A model catalog refresh failure is not a request failure. The [catalog contract](results.md#model-catalog) describes its response.
+
+## Version
+
+- **OPS-6** `GET /api/version` returns `{"version":"0.1.0","commit":"<full commit>"}` for the running dashboard. It needs no login, but answers only under the dashboard's own address. `version` comes from `package.json`. `commit` ends in `-modified` for a build with uncommitted changes, and is `null` when the build did not know it. Builds take it from `VIBE_COMMIT`, then from Vercel's build settings, then from Git. The dashboard also prints both when it starts, except on Vercel.
+
+## Upgrades and restores
+
+- **OPS-7** Starting a newer dashboard on an older database applies the missing migrations and keeps every suite, run, attempt, file, and judgment as it was stored. Submitted gradings give the same results as before.
+- **OPS-8** All missing migrations are applied in one transaction. If one fails, the dashboard does not start, and the database stays as the older version left it. Nothing is rolled back to an older version automatically, and an older dashboard is not supported on a migrated database.
+- **OPS-9** A `pg_dump` of the database, or a copy of the state directory of a stopped embedded installation, contains everything the dashboard stores. Restoring it returns to that point.

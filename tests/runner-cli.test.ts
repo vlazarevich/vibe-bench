@@ -2,6 +2,8 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { mkdir, mkdtemp, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { startDatabase } from '../scripts/local-database.ts';
@@ -123,6 +125,61 @@ test('used tokens are rejected and a fresh replacement preserves runtime identit
       ])
     ).rows[0].n,
   ).toBe(1);
+});
+
+test('WORK-2: a runner with another protocol stops with upgrade instructions and keeps its token and pairing', async () => {
+  // The real dashboard sees this runner as one that speaks `protocol`.
+  let protocol = '1';
+  const paths: string[] = [];
+  const proxy = createServer(async (request, response) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(chunk);
+    paths.push(request.url ?? '');
+    const answer = await fetch(url + request.url, {
+      method: request.method ?? 'GET',
+      headers: {
+        'content-type': 'application/json',
+        ...(request.headers.authorization ? { authorization: request.headers.authorization } : {}),
+        'x-vibe-protocol': protocol,
+      },
+      ...(chunks.length ? { body: Buffer.concat(chunks) } : {}),
+    });
+    response.writeHead(answer.status, { 'content-type': 'application/json' }).end(await answer.text());
+  });
+  await new Promise<void>((done) => proxy.listen(0, '127.0.0.1', done));
+  try {
+    const state = join(root, 'other-protocol');
+    const enrollment = JSON.parse(Buffer.from((await token()) ?? '', 'base64url').toString());
+    const { port } = proxy.address() as AddressInfo;
+    const through = Buffer.from(JSON.stringify({ ...enrollment, apiUrl: `http://127.0.0.1:${port}` })).toString(
+      'base64url',
+    );
+    const older = /^Update vibe-runner to the dashboard's release.* worker protocol 1, .* uses protocol 2\. See https:/;
+    const newer = /^Update the dashboard to the runner's release.* worker protocol 3, .* uses protocol 2\. See https:/;
+    await expect(cli(state, 'pair', through)).rejects.toMatchObject({ code: 1, stderr: expect.stringMatching(older) });
+    protocol = '2';
+    await cli(state, 'pair', through);
+    for (const [other, message] of [
+      ['1', older],
+      ['3', newer],
+      ['two', /^Update vibe-runner to the dashboard's release.* protocol unknown/],
+    ] as const) {
+      protocol = other;
+      paths.length = 0;
+      await expect(cli(state, 'run')).rejects.toMatchObject({ code: 1, stderr: expect.stringMatching(message) });
+      expect(paths).toEqual(['/api/worker/status']);
+      expect(JSON.parse((await cli(state, 'pair', 'status')).stdout)).toMatchObject({
+        status: 'incompatible version',
+        action: expect.stringMatching(message),
+      });
+    }
+    protocol = '2';
+    expect(JSON.parse((await cli(state, 'pair', 'status')).stdout)).toMatchObject({ status: 'paired' });
+    protocol = '1';
+    expect((await cli(state, 'pair', 'revoke')).stdout).toContain('Dashboard revocation confirmed');
+  } finally {
+    await new Promise((done) => proxy.close(done));
+  }
 });
 
 test('status and probe wait for automatic capability refresh without rescanning status or allowing auth mutation', async () => {
