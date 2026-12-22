@@ -13,13 +13,15 @@ The schemas are `configured-runs.ts`, `task-io.ts`, and `work.ts` in `packages/c
 
 ## Run again
 
-**Run again** opens the new-run dialog filled in from an earlier run. Nothing starts until it is confirmed, and every value the dialog shows can be changed first.
+**Run again** opens the new-run dialog filled in from an earlier run. Nothing starts until it is confirmed. The suite, revision, runtime, and each entrant's harness, model, and effort can be changed first. The live or fixture source and the timeouts of existing entrants cannot.
 
 - **AGAIN-1** It selects the same suite and revision, with the **latest saved content of that revision**. Minor saves made since the original run are therefore included. Later revisions are not.
 - **AGAIN-2** It creates a new run with a new snapshot. The original run, its snapshot, and its results stay as they were.
 - **AGAIN-3** It keeps the runtime, entrants, requested models, effort, timeouts, and the live or fixture source. A fixture repeat shows a notice.
 - **AGAIN-4** If the original run covered every task, the repeat covers every task in the latest content, including added ones. If it covered a subset, the repeat keeps those tasks that still exist. Choosing another suite selects all of its tasks.
 - **AGAIN-5** It cannot start while the content is loading, if that content is not ready, if no selected task remains, or if the runtime no longer offers a requested model.
+
+Known defect: after switching to another suite in the new-run dialog, the previous suite's revisions stay selectable until the new ones load. Choosing one can start the previous suite. See [#56](https://github.com/vlazarevich/vibe-bench/issues/56).
 
 ## Lifecycle
 
