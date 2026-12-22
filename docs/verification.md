@@ -28,7 +28,7 @@ A test is selected when it reaches a changed file through imports, or through an
 | The runner | Runner tests, the configured loop, tests that use its artifacts, and the scenarios |
 | A contract, the server, or a migration | Every test that starts the server, the scenarios, and the browser tests |
 | One test file | That test |
-| Documentation | Fast checks only |
+| Documentation | Fast checks, and the tests of any code that names the file |
 | Dependencies, tool configuration, the selection itself, or a file that no test is known to reach | Everything |
 
 It does not replace `pnpm check`. The container deployment and the compiled runner are tested in CI. A change to how the runner is packaged also selects `pnpm build:runtime` and `pnpm test:binary`.
@@ -41,7 +41,7 @@ Acceptance needs complete verification of the final revision: `pnpm check`, plus
 
 A result holds for the same files, dependencies, environment, and command. Run the checks again after any change to them, including a rebase or a merge from `main`. If only `main` has advanced, check the combined result and choose the checks by what changed and how it interacts; run everything when that is unclear. Repeat acceptance where behavior changed. A release needs complete verification of its exact revision.
 
-`--reuse`, with any of the three commands, skips a check that already passed in this worktree for exactly the same files, installed dependencies, platform, Node version, and number of processors. It says so in the result. A failed check, a check during which files changed, and a build are never reused. Use it to continue after a failure outside your change. Without it, everything runs.
+`--reuse`, with any of the three commands, skips a check that already passed in this worktree for exactly the same files, installed dependencies, platform, Node version, number of processors, and environment variables. It says so in the result. A run during which files changed fails, because it checked no single state. Failed checks, checks from such a run, and builds are never reused. Use it to continue after a failure outside your change. Without it, everything runs.
 
 Report which revision was checked and what passed, failed, was skipped, or was not verified. A test that fails and then passes is a finding: say so, and find the cause.
 

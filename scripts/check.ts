@@ -5,6 +5,7 @@ import { delimiter, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { selectChanges, type Selection } from './affected.ts';
 import {
+  digestEnvironment,
   digestInputs,
   matching,
   readRecords,
@@ -118,11 +119,11 @@ const startedAt = new Date().toISOString();
 const began = performance.now();
 const since = (start: number) => Math.round((performance.now() - start) / 100) / 10;
 const checked = { ...revision(), inputs: digestInputs() };
-// Tests read such settings. A record says that there were some, but not their values.
+// Tests read such settings, which can point to state outside the repository.
 const adjusted = Object.keys(process.env).some((name) =>
   /^(?:VIBE_|PG|PLAYWRIGHT_|DATABASE_URL$|POSTGRES_URL$|NODE_OPTIONS$)/.test(name),
 );
-const environment = `${process.platform}-${process.arch} node ${process.version} cpus ${availableParallelism()}${adjusted ? ' with settings' : ''}`;
+const environment = `${process.platform}-${process.arch} node ${process.version} cpus ${availableParallelism()} variables ${digestEnvironment(process.env)}`;
 const records = values.reuse && !adjusted ? await readRecords(history) : [];
 if (values.reuse && adjusted)
   process.stdout.write('Nothing is reused, because the environment sets variables that tests read.\n');
@@ -151,12 +152,14 @@ for (const item of later) {
   else steps.push(await run(item, false));
 }
 
-const passed = steps.every((step) => step.result === 'passed');
+const stable = digestInputs() === checked.inputs;
+// Results for files that have since changed say nothing certain about the files that are here now.
+const passed = stable && steps.every((step) => step.result === 'passed');
 const record: CheckRecord = {
   command,
   startedAt,
   ...checked,
-  stable: digestInputs() === checked.inputs,
+  stable,
   environment,
   result: passed ? 'passed' : 'failed',
   seconds: since(began),
@@ -168,8 +171,8 @@ process.stdout.write(
   `\n${passed ? 'Passed' : 'Failed'} in ${record.seconds} s at ${record.revision.slice(0, 7)}${record.uncommitted ? ' with uncommitted changes' : ''}.\n`,
 );
 for (const step of steps) process.stdout.write(`  ${step.name}: ${outcome(step)}, ${step.seconds} s\n`);
-if (!record.stable)
-  process.stdout.write('Files changed while the checks ran. Run them again for evidence of one state.\n');
+if (!stable)
+  process.stdout.write('Files changed while the checks ran, so no single state was checked. Run them again.\n');
 if (process.env.GITHUB_STEP_SUMMARY)
   await appendFile(
     process.env.GITHUB_STEP_SUMMARY,

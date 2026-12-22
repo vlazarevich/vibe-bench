@@ -22,6 +22,15 @@ export function digestInputs() {
   return digest.digest('hex');
 }
 
+/** These differ between runs of the same command, or only describe the terminal. */
+const incidental =
+  /^(?:_|PWD|OLDPWD|INIT_CWD|SHLVL|COLUMNS|LINES|GITHUB_STEP_SUMMARY|npm_command|npm_lifecycle_\w+|npm_package_\w+)$/;
+/** Any other variable might change a result: Vitest, for example, rejects `.only` when CI is set. */
+export function digestEnvironment(variables: NodeJS.ProcessEnv) {
+  const relevant = Object.entries(variables).filter(([name]) => !incidental.test(name));
+  return createHash('sha256').update(JSON.stringify(relevant.sort())).digest('hex').slice(0, 16);
+}
+
 export const revision = () => ({
   revision: git('rev-parse', 'HEAD').trim(),
   uncommitted: git('status', '--porcelain') !== '',

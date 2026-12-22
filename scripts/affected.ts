@@ -19,6 +19,8 @@ const lists = [...everywhere, 'scripts/check-boundaries.ts', 'tests/checks.test.
 /** Only the container smoke test in CI exercises these. */
 const container = (file: string) =>
   file === 'Dockerfile' || file.startsWith('deploy/docker/') || file === 'scripts/smoke-compose.sh';
+/** Written for people. Code that names one of these still selects its tests, in case it reads the file. */
+const documentation = (file: string) => /^(?:docs\/.*|[^/]+|.*\/NOTICE)\.md$/.test(file);
 /** How the runner is packaged. Its own source is covered by the other tests, and by the compiled smoke tests in CI. */
 const packaging = [
   'scripts/build-runtime.mjs',
@@ -101,8 +103,7 @@ export function select(changed: string[], existing: string[], read: (file: strin
   };
   for (const file of changed) {
     if (everywhere.includes(file)) selection.everything ??= `${file} can affect every check`;
-    if (file.endsWith('.md')) continue;
-    let known = false;
+    let known = documentation(file);
     for (const [test, covered] of covers) {
       if (!covered.has(file)) continue;
       known = true;

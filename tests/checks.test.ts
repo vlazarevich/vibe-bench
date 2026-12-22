@@ -4,7 +4,7 @@ import { relative } from 'node:path';
 import ts from 'typescript';
 import { expect, test } from 'vitest';
 import { references, select } from '../scripts/affected.ts';
-import { matching, type CheckRecord } from '../scripts/check-inputs.ts';
+import { digestEnvironment, matching, type CheckRecord } from '../scripts/check-inputs.ts';
 
 const existing = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8' })
   .split('\n')
@@ -83,13 +83,28 @@ test('everything runs when a change is global or nothing is known to cover it', 
   expect(names(select(['apps/runner/src/spool.ts'], without, read).tests)).toContain('spool');
 });
 
-test('documentation selects nothing, and parts that only CI covers are named', () => {
+test('documentation that no code names selects nothing, and parts that only CI covers are named', () => {
   expect(choose('docs/architecture.md')).toMatchObject({ everything: null, build: false, packaging: false, notes: [] });
+  // Markdown can also be test data, including when it is new or deleted.
+  const reads = (file: string) => (file === 'tests/spool.test.ts' ? "read('tests/fixtures/task.md')" : read(file));
+  const task = 'tests/fixtures/task.md';
+  for (const present of [existing, [...existing, task]])
+    expect(names(select([task], present, reads).tests)).toEqual(['spool']);
+  expect(choose(task).everything).toContain(task);
   const image = choose('scripts/smoke-compose.sh');
   expect(image.everything).toBeNull();
   expect(image.notes.join()).toContain('container smoke test');
   expect(choose('scripts/build-runtime.mjs')).toMatchObject({ everything: null, packaging: true });
   expect(choose('apps/runner/src/materials.ts').notes.join()).toContain('compiled runner');
+});
+
+test('variables that can change a result change the environment', () => {
+  const shell = { PATH: '/bin', SHLVL: '1', npm_lifecycle_event: 'check' };
+  expect(digestEnvironment({ SHLVL: '2', npm_lifecycle_event: 'check:fast', PATH: '/bin' })).toBe(
+    digestEnvironment(shell),
+  );
+  for (const other of [{ CI: '1' }, { PATH: '/other' }, { TZ: 'UTC' }])
+    expect(digestEnvironment({ ...shell, ...other })).not.toBe(digestEnvironment(shell));
 });
 
 test('an earlier result is reused only for the same inputs, environment, and tests', () => {
