@@ -73,7 +73,7 @@ test('OPS-1/OPS-2: both listeners log unexpected failures under the returned req
 
 test('OPS-3: invalid stored data is a logged server failure, not a client validation error', async () => {
   await pool.query(
-    `INSERT INTO model_catalog(singleton,fetched_at,tier,models,endpoint) VALUES(true,now(),'pro','[{"private-stored-key":"private-stored-value"}]','https://artificialanalysis.ai/api/v2/language/models')`,
+    `INSERT INTO endpoint_catalogs(fetched_at,tier,models,endpoint) VALUES(now(),'pro','[{"private-stored-key":"private-stored-value"}]','https://artificialanalysis.ai/api/v2/language/models')`,
   );
   try {
     const record = await expectLoggedFailure(await fetch(`${url}/api/model-catalog`));
@@ -81,7 +81,7 @@ test('OPS-3: invalid stored data is a logged server failure, not a client valida
     expect(record.error.type).toBe('ZodError');
     expect(JSON.stringify(record)).not.toContain('private-stored');
   } finally {
-    await pool.query('DELETE FROM model_catalog');
+    await pool.query('DELETE FROM endpoint_catalogs');
   }
 });
 

@@ -237,7 +237,7 @@ test('Artificial Analysis uses server credential, Pro-to-Free fallback, paginati
   expect(requests).toBe(3);
   expect(matchCatalogModel('provider/model-1', a.models)?.id).toBe('id-1');
   expect(matchCatalogModel('invented-model-1', a.models)).toBeUndefined();
-  await pool.query("UPDATE model_catalog SET fetched_at=now()-interval '2 days'");
+  await pool.query("UPDATE endpoint_catalogs SET fetched_at=now()-interval '2 days'");
   const unavailable = modelCatalog(pool, secret, async () => {
     throw new Error(secret);
   });
@@ -281,13 +281,17 @@ test('Artificial Analysis uses server credential, Pro-to-Free fallback, paginati
   });
 });
 
-test.each(['released schema', 'unreleased form of the migration'])(
-  'CAT-9: upgrading from the %s never serves a catalog of unknown origin',
-  async (from) => {
-    const name = `catalog_${from.split(' ')[0]}`;
+test(
+  'CAT-9: a catalog stored by an older dashboard, before or after the upgrade, is never served',
+  async () => {
+    const name = 'catalog_upgrade';
     await pool.query(`CREATE DATABASE ${name}`);
     const address = new URL(database.url);
     address.pathname = `/${name}`;
+    // The statement released dashboards use, which cannot say which endpoint they were configured with.
+    const legacyWrite = `INSERT INTO model_catalog(singleton,fetched_at,tier,models) VALUES(true,now(),'pro',
+      '[{"id":"old","name":"Old","slug":"old","family":"Custom","license":"unknown","modelClass":null,"parametersBillions":null,"contextWindow":null,"aliases":[],"modalities":[]}]')
+      ON CONFLICT(singleton) DO UPDATE SET fetched_at=excluded.fetched_at,tier=excluded.tier,models=excluded.models`;
     const before = new pg.Client({ connectionString: address.href });
     await before.connect();
     try {
@@ -296,10 +300,7 @@ test.each(['released schema', 'unreleased form of the migration'])(
         await before.query(await readFile(join('db/migrations', file), 'utf8'));
         await before.query('INSERT INTO schema_migrations(name) VALUES($1)', [file]);
       }
-      const model = { id: 'old', name: 'Custom endpoint model', slug: 'old', family: 'Custom', license: 'unknown', modelClass: null, parametersBillions: null, contextWindow: null, aliases: [], modalities: [] };
-      await before.query("INSERT INTO model_catalog(singleton,fetched_at,tier,models) VALUES(true,now(),'pro',$1)", [JSON.stringify([model])]);
-      if (from !== 'released schema')
-        await before.query("ALTER TABLE model_catalog ADD COLUMN endpoint text NOT NULL DEFAULT 'https://artificialanalysis.ai/api/v2/language/models'");
+      await before.query(legacyWrite);
     } finally {
       await before.end();
     }
@@ -319,7 +320,10 @@ test.each(['released schema', 'unreleased form of the migration'])(
           data: [{ id: 'new', slug: 'new', name: 'New', model_creator: { name: 'Lab' } }],
         });
       expect((await modelCatalog(upgraded, 'key', refreshed)()).models).toMatchObject([{ id: 'new' }]);
-      expect((await modelCatalog(upgraded, 'key', offline)()).models).toMatchObject([{ id: 'new' }]);
+      // During a rolling upgrade an older dashboard may still store its catalog.
+      await upgraded.query(legacyWrite);
+      for (const key of ['', 'key']) expect((await modelCatalog(upgraded, key, offline)()).models).toMatchObject([{ id: 'new' }]);
+      expect((await modelCatalog(upgraded, '', offline, 'https://custom.example/models')()).models).toEqual([]);
     } finally {
       await upgraded.end();
     }

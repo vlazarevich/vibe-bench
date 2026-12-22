@@ -173,7 +173,7 @@ test('CAT-1: a simulated catalog endpoint serves the whole application, and its 
     ]);
     const client = new pg.Client({ connectionString: url });
     await client.connect();
-    try { await client.query('ALTER TABLE model_catalog RENAME TO model_catalog_away'); } finally { await client.end(); }
+    try { await client.query('ALTER TABLE endpoint_catalogs RENAME TO endpoint_catalogs_away'); } finally { await client.end(); }
     const failed = await fetch(`${dashboard.origin}/api/model-catalog`);
     expect(failed.status).toBe(500);
     const line = dashboard.output().split('\n').find((entry) => entry.includes('request_failed'));
