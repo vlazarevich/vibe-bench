@@ -200,11 +200,14 @@ export async function runWorkerOnce(options: WorkerOptions) {
       uploading = uploadAssignment(options, assignment, root, accepted)
         .catch((error: unknown) => {
           uploadError = error;
+          // Only an update helps. The saved results stay, and the run's end reports the instructions.
+          if (error instanceof UpgradeRequired) {
+            retryAt = Infinity;
+            return;
+          }
           failures++;
           retryAt = Date.now() + reconnectDelay(failures);
-          process.stderr.write(
-            `${error instanceof UpgradeRequired ? error.message : 'Saved result delivery unavailable.'} Retrying in ${reconnectDelay(failures) / 1000}s.\n`,
-          );
+          process.stderr.write(`Saved result delivery unavailable. Retrying in ${reconnectDelay(failures) / 1000}s.\n`);
         })
         .finally(() => {
           uploading = null;

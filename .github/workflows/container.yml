@@ -34,7 +34,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          # A prerelease or a backport must not move latest. Before the first stable release the lookup fails.
+          # A prerelease, or a draft published after a newer release, must not move latest. Before the first stable release the lookup fails.
           latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name || true)
           if [ "$latest" != "$RELEASE_TAG" ]; then echo "Keeping latest at ${latest:-no release}."; exit 0; fi
           image="ghcr.io/${GITHUB_REPOSITORY,,}"

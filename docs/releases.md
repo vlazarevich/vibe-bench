@@ -21,6 +21,8 @@ The container image is `ghcr.io/<owner>/<repo>:v<version>`. Releasing deploys no
 
 A build from `main` reports the version in `package.json` too. The commit in [`/api/version`](contracts/server-errors.md#version) tells such builds apart. Never reuse a published version for other code or files.
 
+Releases are built only from commits on `main`. There are no maintenance branches: a fix for an older version is part of the next release.
+
 ## Prepare
 
 1. Assign the release milestone to every included issue.
@@ -59,7 +61,7 @@ Tagging and publishing each need their own authorization.
    - checks that the image can be pulled without logging in, and prepares a draft release.
 3. For the first image only, the last check fails, because GitHub creates packages as private. Make the package public in its settings, then rerun the failed job.
 4. Read the draft. Its notes end with the source commit and the image digest.
-5. Publish it. The files and the image are already available, so the version can be installed at once. When publishing a fix for an older line, untick **Set as the latest release**; the installers and the image's `latest` tag follow it.
+5. Publish it. The files and the image are already available, so the version can be installed at once. The installers and the image's `latest` tag follow GitHub's latest release, so untick **Set as the latest release** if a newer version is already published.
 6. The **container image** workflow then moves `latest` to the same image, unless the release is a prerelease or not the latest one.
 
 Forks publish to their own release page and `ghcr.io/<owner>/<repo>`.
