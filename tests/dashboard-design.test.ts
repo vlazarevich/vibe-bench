@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import pg from 'pg';
 import { startDatabase } from '../scripts/local-database.ts';
 import { connectDatabase } from '../apps/server/src/db.ts';
 import { createApp } from '../apps/server/src/app.ts';
@@ -236,7 +237,7 @@ test('Artificial Analysis uses server credential, Pro-to-Free fallback, paginati
   expect(requests).toBe(3);
   expect(matchCatalogModel('provider/model-1', a.models)?.id).toBe('id-1');
   expect(matchCatalogModel('invented-model-1', a.models)).toBeUndefined();
-  await pool.query("UPDATE model_catalog SET fetched_at=now()-interval '2 days'");
+  await pool.query("UPDATE endpoint_catalogs SET fetched_at=now()-interval '2 days'");
   const unavailable = modelCatalog(pool, secret, async () => {
     throw new Error(secret);
   });
@@ -244,6 +245,14 @@ test('Artificial Analysis uses server credential, Pro-to-Free fallback, paginati
   expect(failed.status).toBe('unavailable');
   expect(failed.models).toEqual(a.models);
   expect(JSON.stringify(failed)).not.toContain(secret);
+  // CAT-9: another endpoint neither serves nor keeps this catalog, with or without a key.
+  const elsewhere = 'http://127.0.0.1:9/models';
+  const failing = async () => {
+    throw new Error(secret);
+  };
+  expect(await modelCatalog(pool, secret, failing, elsewhere)()).toMatchObject({ status: 'unavailable', models: [] });
+  expect(await modelCatalog(pool, '', failing, elsewhere)()).toMatchObject({ status: 'unconfigured', models: [] });
+  expect((await modelCatalog(pool, secret, failing)()).models).toEqual(a.models);
   const pro = modelCatalog(pool, secret, async () =>
     Response.json({
       tier: 'pro',
@@ -271,6 +280,55 @@ test('Artificial Analysis uses server credential, Pro-to-Free fallback, paginati
     modalities: ['text', 'image'],
   });
 });
+
+test(
+  'CAT-9: a catalog stored by an older dashboard, before or after the upgrade, is never served',
+  async () => {
+    const name = 'catalog_upgrade';
+    await pool.query(`CREATE DATABASE ${name}`);
+    const address = new URL(database.url);
+    address.pathname = `/${name}`;
+    // The statement released dashboards use, which cannot say which endpoint they were configured with.
+    const legacyWrite = `INSERT INTO model_catalog(singleton,fetched_at,tier,models) VALUES(true,now(),'pro',
+      '[{"id":"old","name":"Old","slug":"old","family":"Custom","license":"unknown","modelClass":null,"parametersBillions":null,"contextWindow":null,"aliases":[],"modalities":[]}]')
+      ON CONFLICT(singleton) DO UPDATE SET fetched_at=excluded.fetched_at,tier=excluded.tier,models=excluded.models`;
+    const before = new pg.Client({ connectionString: address.href });
+    await before.connect();
+    try {
+      await before.query('CREATE TABLE schema_migrations (name text PRIMARY KEY)');
+      for (const file of (await readdir('db/migrations')).sort().filter((file) => file < '012')) {
+        await before.query(await readFile(join('db/migrations', file), 'utf8'));
+        await before.query('INSERT INTO schema_migrations(name) VALUES($1)', [file]);
+      }
+      await before.query(legacyWrite);
+    } finally {
+      await before.end();
+    }
+    const upgraded = await connectDatabase(address.href);
+    try {
+      const offline = async () => {
+        throw new Error('offline');
+      };
+      expect(await modelCatalog(upgraded, '')()).toMatchObject({ status: 'unconfigured', models: [] });
+      for (const endpoint of [undefined, 'https://custom.example/models'])
+        expect(await modelCatalog(upgraded, 'key', offline, endpoint)()).toMatchObject({ status: 'unavailable', models: [] });
+      // The old row is recent, so only its unknown origin can cause this refresh.
+      const refreshed = async () =>
+        Response.json({
+          tier: 'pro',
+          pagination: { page: 1, total_pages: 1, has_more: false },
+          data: [{ id: 'new', slug: 'new', name: 'New', model_creator: { name: 'Lab' } }],
+        });
+      expect((await modelCatalog(upgraded, 'key', refreshed)()).models).toMatchObject([{ id: 'new' }]);
+      // During a rolling upgrade an older dashboard may still store its catalog.
+      await upgraded.query(legacyWrite);
+      for (const key of ['', 'key']) expect((await modelCatalog(upgraded, key, offline)()).models).toMatchObject([{ id: 'new' }]);
+      expect((await modelCatalog(upgraded, '', offline, 'https://custom.example/models')()).models).toEqual([]);
+    } finally {
+      await upgraded.end();
+    }
+  },
+);
 
 test('scores weight suite categories equally and retain zero values', () => {
   const base = { suiteId: 'a', categoryId: 'a', grade: 0 };

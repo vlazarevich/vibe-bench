@@ -130,7 +130,7 @@ test('the isolated function serves concurrent cold requests, preserves authority
   expect((await first.request('/migrations/011-preview-grants.sql')).status).toBe(401);
   const admin = new pg.Client({ connectionString: database.url });
   await admin.connect();
-  try { expect((await admin.query('SELECT count(*)::int AS count FROM schema_migrations')).rows).toEqual([{ count: 11 }]); }
+  try { expect((await admin.query('SELECT count(*)::int AS count FROM schema_migrations')).rows).toEqual([{ count: 12 }]); }
   finally { await admin.end(); }
   expect(await readdir(functionRoot)).toEqual(expect.arrayContaining(['index.mjs', 'migrations', 'web', '.vc-config.json']));
   expect(await readdir(root)).not.toContain('.local');

@@ -22,7 +22,7 @@ login() { curl -sS -o /dev/null -w '%{http_code}' -H "Origin: $base" -H 'content
 [ "$(login 'wrong')" = 401 ] || fail 'a wrong password was accepted'
 [ "$(login 'smoke password')" = 200 ] || fail 'the trimmed password was rejected'
 [ "$(docker inspect --format '{{.State.Health.Status}}' "$(docker compose ps -q dashboard)")" = healthy ] || fail 'container health is not healthy'
-docker compose exec -T postgres psql -U vibe -d vibe -tAc 'SELECT count(*) FROM schema_migrations' | grep -qx '11' || fail 'migrations are incomplete'
+docker compose exec -T postgres psql -U vibe -d vibe -tAc 'SELECT count(*) FROM schema_migrations' | grep -qx '12' || fail 'migrations are incomplete'
 docker compose restart dashboard >/dev/null
 docker compose up --detach --wait --wait-timeout 120 dashboard || fail 'dashboard did not recover after restart'
 [ "$(login 'smoke password')" = 200 ] || fail 'login failed after restart'

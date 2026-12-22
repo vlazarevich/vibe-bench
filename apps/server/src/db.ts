@@ -31,6 +31,7 @@ export async function connectDatabase(connectionString: string) {
         '009-dashboard-design.sql',
         '010-artifact-chunks.sql',
         '011-preview-grants.sql',
+        '012-endpoint-catalogs.sql',
       ]) {
         if ((await client.query('SELECT name FROM schema_migrations WHERE name = $1', [name])).rowCount) continue;
         await client.query(await readFile(new URL(name, migrations), 'utf8'));

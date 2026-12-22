@@ -10,7 +10,7 @@ Issues, PRs, and comments are public. Leave out credentials, private details, an
 
 ## Prepare
 
-Work in a separate Git worktree for each task, on a branch such as `feat/<description>` or `fix/<description>` created from current `main`. Each worktree keeps its own `.local/` state, `.artifacts/`, and dashboard process.
+Work in a separate Git worktree for each task, on a branch such as `feat/<description>` or `fix/<description>` created from current `main`. Each worktree keeps its own `.local/` state, `.artifacts/`, and [development environment](development.md); start it with `scripts/dev.sh up`.
 
 Check the existing behavior and the relevant contract. Investigate bugs from evidence. If the request is ambiguous, ask for the specific decision instead of inventing product policy.
 
@@ -38,7 +38,7 @@ GitHub requires no approval count, so confirm the review yourself before merging
 
 Acceptance checks the result against the issue and contracts, independently of the builder. Both required checks must pass on the final revision first: `verify (Linux x64)` and `container smoke (ubuntu)`. A missing, skipped, or cancelled check is not a pass.
 
-Leave the worktree and any running environment available. Hand off the issue, branch, reviewed commit, review resolution, check results, application address and prepared data where relevant, verification steps, and known limitations.
+Leave the worktree and its development environment running. Hand off the issue, branch, reviewed commit, review resolution, check results, application address and prepared data where relevant, verification steps, and known limitations.
 
 The acceptor records the revision checked, what they observed, and what remains uncertain, then accepts, requests corrections, or escalates.
 
@@ -58,7 +58,7 @@ Do not bypass branch protection or failed checks with administrator privileges. 
 
 Work is done once it is verified, independently accepted, and merged. Record the outcome on the issue, then close it manually.
 
-After the merge, coordinate cleanup with whoever still uses the environment. Stop its processes, then remove the worktree and branch. Whoever or whatever created the worktree removes it.
+After the merge, coordinate cleanup with whoever still uses the environment. Run `scripts/dev.sh down`, then remove the worktree and branch. Whoever or whatever created the worktree removes it.
 
 [Releases](releases.md) and [deployments](deployment.md) are separate from completing an issue.
 
