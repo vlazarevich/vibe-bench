@@ -57,6 +57,8 @@ test('Claude SDK initialization discovers canonical IDs, deduplicates aliases, a
       });
     }
   `,
+    // Like Claude, this keeps running after it answers, so the scan always takes the whole limit.
+    3_000,
   );
   expect(result.claude).toEqual({
     kind: 'ready',

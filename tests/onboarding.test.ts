@@ -135,6 +135,8 @@ test('malformed, unavailable, nonzero, bounded output and timed-out probes remai
     reason: 'failed',
   });
   expect(JSON.stringify(registration)).not.toContain(secret);
+  // Later tests scan the same directory and would each wait for this probe's limit.
+  await writeFile(join(fixturePath, 'node'), `#!${process.execPath}\nprocess.exit(1);\n`, { mode: 0o700 });
 });
 
 test('explicit unauthenticated statuses differ from failed status probes', async () => {
