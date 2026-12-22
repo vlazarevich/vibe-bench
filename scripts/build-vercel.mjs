@@ -2,6 +2,7 @@ import { build } from 'esbuild';
 import { access, cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildDefinitions, buildInfo } from './build-info.ts';
 import { vercelConfig } from './vercel-config.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -21,7 +22,7 @@ export async function buildVercel({ output = join(root, '.vercel/output'), web =
     format: 'esm',
     target: 'node24',
     keepNames: true,
-    define: { __VIBE_BUNDLED__: 'true' },
+    define: buildDefinitions(buildInfo()),
     external: ['pg-native'],
     banner: {
       js: "import { createRequire as __vibeCreateRequire } from 'node:module'; const require = __vibeCreateRequire(import.meta.url);",

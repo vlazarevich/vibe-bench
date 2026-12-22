@@ -251,7 +251,8 @@ test('canonical HTTPS origin controls host, CSRF and secure cookies and bounded 
     const probe = await secure.inject({ method: 'GET', url: '/api/health', headers: { host: '10.0.0.5:8080' } });
     expect(probe.statusCode).toBe(200);
     expect(probe.json()).toEqual({ ok: true });
-    for (const url of ['/api/health?x=1', '/api/access/session', '/'])
+    // The version needs no login, but only answers under the dashboard's own address.
+    for (const url of ['/api/health?x=1', '/api/version', '/api/access/session', '/'])
       expect((await secure.inject({ method: 'GET', url, headers: { host: 'evil.example' } })).statusCode).toBe(403);
     expect(
       (await secure.inject({ method: 'POST', url: '/api/health', headers: { host: 'evil.example' } })).statusCode,

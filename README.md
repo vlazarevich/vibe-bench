@@ -89,11 +89,11 @@ Set `ARTIFICIAL_ANALYSIS_API_KEY` on the dashboard for the daily cached Artifici
 
 ## Recovery and preview prerequisites
 
-The runner saves immutable assignments, preparation, attempt starts, terminal reports, and artifacts before upload. Artifacts upload in chunks of at most 3 MB so every request fits serverless body limits. Update the dashboard and runners together: a runner using an older worker protocol is told to update and receives no work. Saved delivery retries retain original IDs. Identical replay has one effect; changed accepted content conflicts. A started attempt without a saved terminal result is uncertain and never executes again under its old ID. Recovery reports interruption truthfully.
+The runner saves immutable assignments, preparation, attempt starts, terminal reports, and artifacts before upload. Artifacts upload in chunks of at most 3 MB so every request fits serverless body limits. Update the dashboard and runners together: when their worker protocols differ, the runner stops and says which one to [update](docs/deployment.md#upgrade). Saved delivery retries retain original IDs. Identical replay has one effect; changed accepted content conflicts. A started attempt without a saved terminal result is uncertain and never executes again under its old ID. Recovery reports interruption truthfully.
 
 Previews run in the viewer's browser, so the server needs no browser or sandbox software. **Open interactive preview** loads an HTML result into a sandboxed frame at desktop (1280×800), tablet (768×900), or mobile (390×844) size. The page's scripts run, but cannot read dashboard cookies or the parent page, reach the network, submit forms, open windows, or navigate elsewhere. Each opening issues a 30-minute capability link that serves only that result's files. Images and WebM recordings are checked by header on the server and decoded by the browser; anything that cannot be decoded falls back to its download.
 
-Authentication does not establish deployment readiness. Backups, artifact storage, HTTPS, and upload limits need infrastructure verification.
+The [deployment guide](docs/deployment.md) covers HTTPS, upgrades, backups, and recovery.
 
 ## Diagnose server errors
 
@@ -129,7 +129,7 @@ Regenerate the 16, 32, 48, 180, 192, and 512 pixel PNGs and multi-size ICO with
 - [Results and model catalog](docs/contracts/results.md)
 - [Runner protocol](docs/contracts/runner-protocol.md)
 - [Artifacts and result viewing](docs/contracts/artifacts-evaluation.md)
-- [Server errors](docs/contracts/server-errors.md)
+- [Server errors, version, and upgrades](docs/contracts/server-errors.md)
 - [Development environments](docs/development.md)
 - [Development workflow](docs/agent-workflow.md)
 - [Dashboard deployment](docs/deployment.md)

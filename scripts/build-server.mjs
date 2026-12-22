@@ -2,11 +2,12 @@ import { build } from 'esbuild';
 import { cp, mkdir, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildDefinitions, buildInfo } from './build-info.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** Bundles the dashboard process into `output` with migrations beside it. Expects built web assets at `output/../web`. */
-export async function buildServer({ output = join(root, 'dist/server') } = {}) {
+export async function buildServer({ output = join(root, 'dist/server'), build: info = buildInfo() } = {}) {
   output = resolve(output);
   await rm(output, { recursive: true, force: true });
   await mkdir(output, { recursive: true });
@@ -24,7 +25,7 @@ export async function buildServer({ output = join(root, 'dist/server') } = {}) {
     target: 'node24',
     // Failure logs report error class names.
     keepNames: true,
-    define: { __VIBE_BUNDLED__: 'true' },
+    define: buildDefinitions(info),
     // Native PostgreSQL binaries stay installed packages; the CJS shim lets bundled dependencies call require.
     external: ['embedded-postgres', '@embedded-postgres/*', 'pg-native'],
     banner: {

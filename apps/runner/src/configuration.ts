@@ -7,6 +7,8 @@ import {
   EnrollmentReceipt,
   RuntimeConfiguration,
 } from '../../../packages/contracts/src/access.ts';
+import { PROTOCOL_HEADER, UpgradeInstructions } from '../../../packages/contracts/src/protocol.ts';
+import { WORK_PROTOCOL } from '../../../packages/contracts/src/work.ts';
 import { acquireLocalLock } from '../../../scripts/local-lock.ts';
 import { durableDirectory, durableWrite } from './spool.ts';
 import { z } from 'zod';
@@ -72,10 +74,20 @@ export async function readConfiguration(stateRoot: string) {
   }
 }
 export class RequestRejected extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    message?: string,
+  ) {
     super(
-      `Dashboard request rejected with HTTP ${status}. ${status === 401 ? 'Pair again with a valid enrollment token.' : 'Check the dashboard and retry.'}`,
+      message ??
+        `Dashboard request rejected with HTTP ${status}. ${status === 401 ? 'Pair again with a valid enrollment token.' : 'Check the dashboard and retry.'}`,
     );
+  }
+}
+/** The runner and dashboard cannot work together until one of them is replaced, so retrying is pointless. */
+export class UpgradeRequired extends RequestRejected {
+  constructor(message: string) {
+    super(426, message);
   }
 }
 export async function workerPost(configuration: RuntimeConfiguration, path: string, body?: unknown): Promise<unknown> {
@@ -85,10 +97,15 @@ async function request(apiUrl: string, path: string, body?: unknown, credential?
   const response = await fetch(new URL(path, apiUrl), {
     redirect: 'error',
     method: body === undefined ? 'GET' : 'POST',
-    headers: { 'content-type': 'application/json', ...(credential ? { authorization: `Bearer ${credential}` } : {}) },
+    headers: {
+      'content-type': 'application/json',
+      [PROTOCOL_HEADER]: String(WORK_PROTOCOL),
+      ...(credential ? { authorization: `Bearer ${credential}` } : {}),
+    },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     signal: AbortSignal.timeout(15_000),
   });
+  if (response.status === 426) throw new UpgradeRequired(await upgradeInstructions(response));
   if (!response.ok) {
     await response.body?.cancel();
     throw new RequestRejected(response.status);
@@ -102,6 +119,12 @@ async function request(apiUrl: string, path: string, body?: unknown, credential?
     chunks.push(chunk);
   }
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+}
+async function upgradeInstructions(response: Response) {
+  const parsed = UpgradeInstructions.safeParse(await response.json().catch(() => null));
+  return parsed.success
+    ? parsed.data.error
+    : 'This runner and the dashboard use different protocols. Install both from the same release.';
 }
 export async function configureRuntime(stateRoot: string, encoded: string) {
   if (!/^[A-Za-z0-9_-]+$/.test(encoded) || encoded.length > 16_000)

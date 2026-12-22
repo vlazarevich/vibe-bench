@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -31,10 +31,13 @@ async function root() {
   roots.push(directory);
   return directory;
 }
-async function endpoint(handler: (request: IncomingMessage, response: ServerResponse, body: unknown) => Promise<void>) {
+async function endpoint(
+  handler: (request: IncomingMessage, response: ServerResponse, body: unknown) => Promise<void>,
+  cancelled = () => false,
+) {
   const server = createServer((request, response) => {
     if (request.url === '/api/worker/heartbeat') {
-      response.end(JSON.stringify({ cancelled: false }));
+      response.end(JSON.stringify({ cancelled: cancelled() }));
       return;
     }
     void (async () => {
@@ -204,6 +207,99 @@ test('a claim saved by an older worker protocol is replaced with a fresh protoco
   await expect(runWorkerOnce({ configuration, stateRoot, executables: {} })).rejects.toThrow(
     'Worker state belongs to another runtime',
   );
+});
+
+test('WORK-28: results finished under a mismatch are kept, tried once, and delivered unchanged after the update', async () => {
+  const stateRoot = await root();
+  let compatible = false;
+  let rejected = 0;
+  const terminals: string[] = [];
+  let work: ReturnType<typeof assignment>;
+  const configuration = RuntimeConfiguration.parse({
+    version: 1,
+    apiUrl: await endpoint(async (request, response, body) => {
+      if (request.url === '/api/worker/claims') {
+        response.end(JSON.stringify({ ...work, requestId: ClaimRequest.parse(body).requestId }));
+        return;
+      }
+      if (!compatible) {
+        rejected++;
+        response.writeHead(426).end(JSON.stringify({ error: 'Update vibe-runner now.' }));
+        return;
+      }
+      if (request.url === '/api/worker/artifact-chunks') {
+        const chunk = ArtifactChunk.parse(body);
+        const bytes = Buffer.from(chunk.base64, 'base64').length;
+        response.end(JSON.stringify({ artifactId: chunk.artifactId, offset: chunk.offset, bytes }));
+        return;
+      }
+      const report = z.union([PreparationReport, AttemptReport]).parse(body);
+      if ('kind' in report && report.kind === 'terminal') terminals.push(report.attemptId);
+      response.end(
+        JSON.stringify({ reportId: report.reportId, runId: report.runId, acceptedAt: new Date().toISOString() }),
+      );
+    }),
+    installationId: randomUUID(),
+    runtimeId: randomUUID(),
+    credentialId: randomUUID(),
+    secret: 'f'.repeat(64),
+  });
+  work = assignment(configuration);
+  const options = { configuration, stateRoot, executables: {} };
+  const output = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+  try {
+    await expect(runWorkerOnce(options)).rejects.toMatchObject({ status: 426, message: 'Update vibe-runner now.' });
+    expect(output.mock.calls.join()).not.toContain('Retrying');
+  } finally {
+    output.mockRestore();
+  }
+  expect(rejected).toBe(1);
+  const saved = () =>
+    Promise.all(
+      work.attempts.map(({ attemptId }) =>
+        readFile(join(runtimeRoot(stateRoot, configuration), 'work', work.runId, attemptId, 'terminal.json'), 'utf8'),
+      ),
+    );
+  const before = await saved();
+  compatible = true;
+  expect(await runWorkerOnce(options)).toEqual({ kind: 'finished', runId: work.runId });
+  expect(await saved()).toEqual(before);
+  expect(terminals).toEqual(work.attempts.map(({ attemptId }) => attemptId));
+});
+
+test('WORK-19: work saved under another protocol is kept, explained, and retired once its run is cancelled', async () => {
+  const stateRoot = await root();
+  let cancelled = false;
+  const requests: string[] = [];
+  const configuration = RuntimeConfiguration.parse({
+    version: 1,
+    apiUrl: await endpoint(
+      async (request, response) => {
+        requests.push(request.url ?? '');
+        response.end('{}');
+      },
+      () => cancelled,
+    ),
+    installationId: randomUUID(),
+    runtimeId: randomUUID(),
+    credentialId: randomUUID(),
+    secret: 'f'.repeat(64),
+  });
+  const work = assignment(configuration);
+  const directory = join(runtimeRoot(stateRoot, configuration), 'work');
+  const preparation = join(directory, work.runId, 'preparation.json');
+  await durableWrite(join(directory, 'assignment.json'), work);
+  await durableWrite(preparation, { protocol: 1, reportId: randomUUID(), preparation: { kind: 'none' } });
+  const saved = await readFile(preparation, 'utf8');
+  const options = { configuration, stateRoot, executables: {} };
+  await expect(runWorkerOnce(options)).rejects.toMatchObject({
+    status: 426,
+    message: expect.stringMatching(/saved under worker protocol 1, but uses protocol 2.*cancel the run/),
+  });
+  expect(await readFile(preparation, 'utf8')).toBe(saved);
+  cancelled = true;
+  expect(await runWorkerOnce(options)).toEqual({ kind: 'finished', runId: work.runId, cancelled: true });
+  expect(requests).toEqual([]);
 });
 
 test('new destination never receives old results and targeted same identity recovers them', async () => {

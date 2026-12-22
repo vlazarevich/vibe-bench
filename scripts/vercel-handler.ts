@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createApp } from '../apps/server/src/app.ts';
 import { connectDatabase } from '../apps/server/src/db.ts';
 import { describeError, logFailure } from '../apps/server/src/diagnostics.ts';
+import { runningBuild } from './build-info.ts';
 import { vercelConfig } from './vercel-config.ts';
 
 let application: Promise<Awaited<ReturnType<typeof createApp>>> | undefined;
@@ -16,6 +17,7 @@ async function start() {
   try {
     const app = await createApp({
       pool,
+      build: runningBuild(),
       password: config.password,
       publicUrl: config.publicUrl,
       trustedProxy: [],

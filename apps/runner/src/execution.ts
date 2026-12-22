@@ -25,7 +25,7 @@ import { durableDirectory, durableWrite } from './spool.ts';
 import { prepareMaterials, PreparedMaterials, createWorkspace, taskWorkspace, safeFile } from './materials.ts';
 import { executeAdapter, checkExecutable, Unavailable, type Executables } from './adapters.ts';
 import { collectResults, captureInputs, diagnostics, metadata, declaredArtifacts, imageType } from './artifacts.ts';
-import { runtimeRoot, workerPost, reconnectDelay } from './configuration.ts';
+import { runtimeRoot, workerPost, reconnectDelay, UpgradeRequired } from './configuration.ts';
 import { RuntimeConfiguration } from '../../../packages/contracts/src/access.ts';
 import { Interrupted, executionSignal, RunCancelled } from './processes/run.ts';
 
@@ -200,6 +200,11 @@ export async function runWorkerOnce(options: WorkerOptions) {
       uploading = uploadAssignment(options, assignment, root, accepted)
         .catch((error: unknown) => {
           uploadError = error;
+          // Only an update helps. The saved results stay, and the run's end reports the instructions.
+          if (error instanceof UpgradeRequired) {
+            retryAt = Infinity;
+            return;
+          }
           failures++;
           retryAt = Date.now() + reconnectDelay(failures);
           process.stderr.write(`Saved result delivery unavailable. Retrying in ${reconnectDelay(failures) / 1000}s.\n`);
@@ -222,6 +227,7 @@ export async function runWorkerOnce(options: WorkerOptions) {
     // A durable cancellation survives restart even while the dashboard is unreachable.
     if (await exists(join(root, assignment.runId, 'cancelled.json'))) controller.abort();
     else await beat();
+    if (!controller.signal.aborted) await checkSavedProtocol(join(root, assignment.runId));
     const presence = setInterval(() => void beat(), 2000);
     const timer = setInterval(() => {
       if (!controller.signal.aborted) upload();
@@ -261,6 +267,16 @@ export async function runWorkerOnce(options: WorkerOptions) {
   } finally {
     await release();
   }
+}
+/** Reports are immutable, so work begun under another protocol cannot be delivered by this version. */
+async function checkSavedProtocol(directory: string) {
+  const path = join(directory, 'preparation.json');
+  if (!(await exists(path))) return;
+  const { protocol } = z.looseObject({ protocol: z.number() }).parse(JSON.parse(await readFile(path, 'utf8')));
+  if (protocol !== WORK_PROTOCOL)
+    throw new UpgradeRequired(
+      `This runner has unfinished work saved under worker protocol ${protocol}, but uses protocol ${WORK_PROTOCOL}. Finish it with the runner and dashboard versions that started it, or cancel the run in the dashboard. Then start this runner again.`,
+    );
 }
 async function executeAssignment(options: WorkerOptions, assignment: RunAssignment, root: string) {
   if (executionSignal.getStore()?.aborted) throw new RunCancelled();

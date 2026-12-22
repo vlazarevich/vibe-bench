@@ -18,53 +18,29 @@ jobs:
       - name: Build the image and test the compose deployment
         run: sh scripts/smoke-compose.sh
 
-  publish:
-    name: Publish image to GHCR
+  latest:
+    name: Point the latest image at the latest release
     if: github.event_name == 'release'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 10
     permissions:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ${{ github.event.release.tag_name }}
-          fetch-depth: 0
-      - name: Require a release tag on main
+      # The release workflow already tested and pushed this release's image; nothing is built here.
+      - name: Tag the released image, unless a newer release is the latest
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
-        run: |
-          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]]
-          git merge-base --is-ancestor "$(git rev-parse "$RELEASE_TAG^{commit}")" origin/main
-      - name: Build the image
-        env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
-        run: |
-          image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          echo "IMAGE=$image" >> "$GITHUB_ENV"
-          docker build \
-            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
-            --label "org.opencontainers.image.version=$RELEASE_TAG" \
-            --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
-            -t "$image:$RELEASE_TAG" .
-      - name: Test the exact image with compose
-        env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
-        run: VIBE_SMOKE_IMAGE="$IMAGE:$RELEASE_TAG" sh scripts/smoke-compose.sh
-      - name: Push the version tag, and latest for the repository's latest release
-        env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
-          PRERELEASE: ${{ github.event.release.prerelease }}
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
+          # A prerelease, or a draft published after a newer release, must not move latest. Before the first stable release the lookup fails.
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name || true)
+          if [ "$latest" != "$RELEASE_TAG" ]; then echo "Keeping latest at ${latest:-no release}."; exit 0; fi
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          # The digest that this release's own compose file runs.
+          digest=$(gh release download "$RELEASE_TAG" --pattern compose.yml --output - |
+            sed -nE 's/^ *image: .*VIBE_VERSION:-[^@]+@(sha256:[0-9a-f]{64})\}$/\1/p')
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$IMAGE:$RELEASE_TAG"
-          # A backport published after a newer release must not move latest backwards.
-          # Before the first stable release there is no latest release, and the lookup fails.
-          latest=
-          if [ "$PRERELEASE" != true ]; then latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name || true); fi
-          if [ -n "$latest" ] && [ "$latest" = "$RELEASE_TAG" ]; then
-            docker tag "$IMAGE:$RELEASE_TAG" "$IMAGE:latest"
-            docker push "$IMAGE:latest"
-          fi
+          docker buildx imagetools create --prefer-index=false --tag "$image:latest" "$image@$digest"

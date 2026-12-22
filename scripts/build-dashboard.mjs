@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { access, chmod, copyFile, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildInfo } from './build-info.ts';
 import { buildServer } from './build-server.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -29,7 +30,10 @@ export async function buildDashboard({
   const staging = join(output, 'staging', 'vibe-bench-dashboard');
   await rm(join(output, 'staging'), { recursive: true, force: true });
   await mkdir(staging, { recursive: true });
-  await buildServer({ output: join(staging, 'dist/server') });
+  await buildServer({
+    output: join(staging, 'dist/server'),
+    build: { ...buildInfo(), version: version.slice(1) },
+  });
   await cp(web, join(staging, 'dist/web'), { recursive: true });
   const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
   await writeFile(
@@ -70,5 +74,5 @@ export async function buildDashboard({
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  process.stdout.write(`Built ${await buildDashboard({ version: process.argv[2] ?? 'v0.0.0-dev' })}\n`);
+  process.stdout.write(`Built ${await buildDashboard({ version: `v${buildInfo().version}` })}\n`);
 }

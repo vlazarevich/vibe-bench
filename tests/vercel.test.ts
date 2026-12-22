@@ -166,6 +166,10 @@ test('the isolated function serves concurrent cold requests, preserves authority
   ]);
   expect(cold.map((response) => response.status)).toEqual([200, 200, 200]);
   expect(await cold[1]!.json()).toMatchObject({ passwordRequired: true });
+  expect(await (await first.request('/api/version')).json()).toEqual({
+    version: JSON.parse(await readFile('package.json', 'utf8')).version,
+    commit: expect.stringMatching(/^[0-9a-f]{40}/),
+  });
   expect(await (await first.request('/')).text()).toContain('hosted dashboard');
   expect(await (await first.request('/login')).text()).toContain('hosted dashboard');
   expect((await first.request('/api/suites')).status).toBe(401);

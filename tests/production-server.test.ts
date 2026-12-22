@@ -12,6 +12,7 @@ import { startDatabase, unusedPort } from '../scripts/local-database.ts';
 import { buildServer } from '../scripts/build-server.mjs';
 
 const exec = promisify(execFile);
+const build = { version: '1.2.3-test', commit: 'c'.repeat(40) };
 let root: string;
 let server: string;
 let database: Awaited<ReturnType<typeof startDatabase>>;
@@ -19,7 +20,7 @@ let database: Awaited<ReturnType<typeof startDatabase>>;
 beforeAll(async () => {
   await mkdir('.artifacts', { recursive: true });
   root = await mkdtemp(resolve('.artifacts/production-server-'));
-  server = await buildServer({ output: join(root, 'dist/server') });
+  server = await buildServer({ output: join(root, 'dist/server'), build });
   await mkdir(join(root, 'dist/web'));
   await writeFile(join(root, 'dist/web/index.html'), '<!doctype html><title>bundled web root</title>');
   database = await startDatabase(join(root, 'external-postgres'));
@@ -137,8 +138,10 @@ test('bundled dashboards share an external database without local state', async 
   const [first, second] = await Promise.all([launch(settings), launch(settings)]);
   try {
     expect(first.output()).toContain('Database: external PostgreSQL');
+    expect(first.output()).toContain(`Version: 1.2.3-test (commit ${build.commit})`);
     for (const { origin } of [first, second]) {
       expect(await (await fetch(`${origin}/api/health`)).json()).toEqual({ ok: true });
+      expect(await (await fetch(`${origin}/api/version`)).json()).toEqual(build);
       expect(await (await fetch(`${origin}/`)).text()).toContain('bundled web root');
     }
     const client = new pg.Client({ connectionString: url });

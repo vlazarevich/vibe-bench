@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { connectDatabase } from '../apps/server/src/db.ts';
 import { createWorkerApp } from '../apps/server/src/worker-app.ts';
 import { createApp } from '../apps/server/src/app.ts';
+import { runningBuild } from './build-info.ts';
 import { dashboardConfig } from './dashboard-config.ts';
 import { startDatabase } from './local-database.ts';
 import { acquireLocalLock } from './local-lock.ts';
@@ -13,6 +14,7 @@ const bundled = typeof __VIBE_BUNDLED__ === 'boolean' && __VIBE_BUNDLED__;
 const webRoot = fileURLToPath(new URL(bundled ? '../web/' : '../dist/web/', import.meta.url));
 
 const config = dashboardConfig();
+const build = runningBuild();
 let releaseLock = async () => {};
 if (config.database.kind === 'embedded') {
   await mkdir(config.database.root, { recursive: true });
@@ -39,13 +41,14 @@ const startup = (async () => {
   let ready = false;
   const app = await createApp({
     pool,
+    build,
     webRoot,
     ready: () => ready,
     password: config.password,
     ...(config.publicUrl === undefined ? {} : { publicUrl: config.publicUrl }),
     ...(config.trustedProxy === undefined ? {} : { trustedProxy: config.trustedProxy }),
   });
-  const worker = config.worker ? createWorkerApp({ pool }) : undefined;
+  const worker = config.worker ? createWorkerApp({ pool, build }) : undefined;
   stop = async () => {
     await worker?.close();
     await app.close();
@@ -58,7 +61,9 @@ const startup = (async () => {
   ready = true;
   const state =
     config.database.kind === 'embedded' ? `State: ${config.database.root}` : 'Database: external PostgreSQL';
-  process.stdout.write(`Vibe bench ready at ${address}\n${state}\n`);
+  process.stdout.write(
+    `Vibe bench ready at ${address}\nVersion: ${build.version} (commit ${build.commit ?? 'unknown'})\n${state}\n`,
+  );
 })();
 let stopped: Promise<void> | undefined;
 const stopOnce = () => (stopped ??= stop().finally(releaseLock));

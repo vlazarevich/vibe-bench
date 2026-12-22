@@ -5,7 +5,9 @@ The runner is `vibe-runner`. The schemas are in `runtime.ts`, `access.ts`, `conf
 ## Connection
 
 - **WORK-1** The runner initiates every request and opens no inbound listener. The browser never connects to a runner.
-- **WORK-2** Claims, preparation reports, attempt reports, and artifact chunks carry `protocol: 2`. Any other version receives 426 with an instruction to update `vibe-runner`. Capability registrations have their own protocol 1.
+- **WORK-2** The runner and dashboard must use the same worker protocol, currently 2. The runner sends its protocol in the `X-Vibe-Protocol` header of every request, and also in claims, reports, and artifact chunks. The dashboard answers any other value with 426 and says which side to update, both protocols, its own version, and where the upgrade guide is. A request without the header is judged by its body alone. A different protocol never consumes an enrollment token, and never prevents a runner from revoking its credential.
+- **WORK-28** After a 426 the runner stops with that message and exit code 1 instead of retrying, once any run in progress has finished collecting results. Pairing, unsent results, and other state are kept. `pair status` reports `incompatible version` with the same instructions.
+- **WORK-29** Any incompatible change to a worker request or response, including capability registrations, increases the protocol. Runners and dashboards of different releases work together while their protocols are equal.
 - **WORK-3** Every request except enrollment needs a runtime credential. IDs in the body identify records but grant nothing, and must belong to that runtime and its assignment.
 - **WORK-4** Worker routes reject browser requests. The optional worker-only listener serves the same routes and nothing else.
 
@@ -31,7 +33,7 @@ The runner is `vibe-runner`. The schemas are in `runtime.ts`, `access.ts`, `conf
 - **WORK-16** An attempt that started but has no saved outcome may already have called a model. It is reported as failed because of the interruption and is never launched again.
 - **WORK-17** Cancelling a run stops acceptance immediately and keeps outcomes already accepted. The runner learns of it through a heartbeat every two seconds, stops its current process group or browser, and retires the assignment. **Cancelled** therefore does not prove that a disconnected machine has stopped; it stops when it reconnects.
 - **WORK-18** Revoking or replacing a credential abandons the unfinished run, discards its staged chunks, and rejects further reports. Accepted outcomes remain.
-- **WORK-19** A saved claim from an older protocol is replaced with a new one. Saved reports from an older protocol are not converted, so update runners when they are idle.
+- **WORK-19** A saved claim from an older protocol is replaced with a new one. Saved reports are not converted: a runner that finds unfinished work from another protocol stops, keeps it, and says how to continue. Finish that run with the versions that started it, or cancel it in the dashboard, after which the runner retires it. Update runners when they are idle.
 
 Known defect: if `SIGTERM` arrives while Chromium is executing a browser scenario, the attempt can be recorded as an ordinary failure and later attempts can continue. See [#29](https://github.com/vlazarevich/vibe-bench/issues/29).
 
