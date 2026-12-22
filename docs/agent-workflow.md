@@ -1,41 +1,67 @@
-# Deliver an engineering change
+# Development workflow
 
-## Use the supplied requirements
+This workflow applies to every change, by people and agents. Match the effort to the change; stages can overlap or repeat. Follow the caller's instructions on scope, holds, and who may merge, release, or deploy. This document grants no such authorization.
 
-The current task prompt owns the requested behavior and acceptance criteria. Read it alongside the relevant code and contract. Keep temporary working notes under ignored `.local/`; do not create a repository backlog or periodically copy external requirements.
+## Track the issue
 
-If an authorized change alters an engineering contract, update that contract and its tests in the same PR. If the request is ambiguous, identify the specific decision needed rather than inventing product policy.
+Find the GitHub issue for the task, or create one before implementation, even for a spontaneous request. It records the scope and acceptance criteria. Keep progress and outcomes there, not in the repository. Temporary working notes belong under ignored `.local/`.
 
-## Isolate the work
+Issues, PRs, and comments are public. Leave out credentials, private details, and local paths.
 
-The initial architecture setup is the only exception allowing edits on main. Later changes use a separate `feat/<description>` or `fix/<description>` or similar branch.
+## Prepare
+
+Work in a separate Git worktree for each task, on a branch such as `feat/<description>` or `fix/<description>` created from current `main`. Each worktree keeps its own `.local/` state, `.artifacts/`, and dashboard process.
+
+Check the existing behavior and the relevant contract. Investigate bugs from evidence. If the request is ambiguous, ask for the specific decision instead of inventing product policy.
+
+## Get design approval when needed
+
+Get approval before implementing a new page, view, interaction concept, control type, or decorative element, or a substantial change to appearance, flow, or layout. A new page needs approval even if it uses existing components. Present the proposal in the form that best shows its appearance and interactions.
+
+Otherwise proceed without approval. Examples are reusing a filter, rearranging a few widgets, or adding a setting with a familiar control.
 
 ## Implement and open a PR
 
-Keep the PR focused on a verifiable behavior change. Run relevant checks from the current repository instructions. Distinguish deterministic tests from any live evidence the change requires.
+Keep the PR focused on one verifiable outcome. Update affected contracts, tests, and guidance in the same PR. Run the relevant [checks](verification.md) and demonstrate the requested behavior.
 
-Create a PR after completing the unit. Use the [PR template](../.github/pull_request_template.md) to describe the behavior and evidence. Summarize the supplied acceptance criteria as needed for review without copying the backlog into the repo.
+Reference the issue with `Refs #<number>`. Do not use closing keywords such as `Fixes` or `Closes`; merging must not close the issue. Describe the behavior, the verification, and anything unverified. No template is required. Distinguish deterministic fixtures from live evidence.
 
-Use a body file for multiline CLI descriptions. Attach the PR to the current chat when supported.
+## Review independently
 
-## Review and automatic merge
+Every change needs a reviewer other than its builder. For agent reviews, prefer a different model family. Give the reviewer the requirements, revision, and diff, and let them draw their own conclusions.
 
-Automatic merging is authorized after required checks and independent review pass. An explicit instruction to hold commits or merges takes precedence.
+Each finding states its severity and a concrete failure case. Fix it, or dismiss it with a documented reason. Escalate unresolved product decisions. Record the reviewed commit and the resolution on the PR. Request another review if later changes add substantial behavior or risk.
 
-Review the current head, resolve blocking findings, and rerun affected checks after substantive changes. Before merging, verify that all expected checks exist and pass on that head, required live evidence is present, and the branch satisfies the repository's current merge policy. An empty required-check list is not success.
+GitHub requires no approval count, so confirm the review yourself before merging.
 
-Until branch protection is configured, compare actual checks against the project's documented CI requirements. Do not bypass failures with administrator privileges.
+## Hand off for acceptance
 
-Guard the merge against a changed head:
+Acceptance checks the result against the issue and contracts, independently of the builder. Both required checks must pass on the final revision first: `verify (Linux x64)` and `container smoke (ubuntu)`. A missing, skipped, or cancelled check is not a pass.
+
+Leave the worktree and any running environment available. Hand off the issue, branch, reviewed commit, review resolution, check results, application address and prepared data where relevant, verification steps, and known limitations.
+
+The acceptor records the revision checked, what they observed, and what remains uncertain, then accepts, requests corrections, or escalates.
+
+## Merge
+
+Merge the accepted revision once the caller's instructions allow it. If `main` has advanced since verification, check the combined result first.
+
+Use a merge commit by default. Rebase merging is allowed; squash merging is disabled. Guard against a changed head:
 
 ```sh
-gh pr merge <number> --squash --match-head-commit <reviewed-head-sha> --delete-branch
+gh pr merge <number> --merge --match-head-commit <accepted-head-sha>
 ```
 
-Verify that the PR merged and record the merge commit. Refresh main before dependent work. A pending auto-merge request is not a completed merge.
+Do not bypass branch protection or failed checks with administrator privileges. Confirm that the PR merged; a pending auto-merge is not a completed merge.
 
-## Handle blocks honestly
+## Finish and clean up
 
-Record missing access, ambiguous requirements, or unavailable external services with sanitized evidence and the next needed action. Continue independent authorized work when possible.
+Work is done once it is verified, independently accepted, and merged. Record the outcome on the issue, then close it manually.
 
-Source PR authorization does not authorize purchasing services, changing account permissions, deploying services, or messaging people.
+After the merge, coordinate cleanup with whoever still uses the environment. Stop its processes, then remove the worktree and branch. Whoever or whatever created the worktree removes it.
+
+[Releases](releases.md) and [deployments](deployment.md) are separate from completing an issue.
+
+## Report blocks
+
+Record missing access, ambiguous requirements, or unavailable services with sanitized evidence and the next action needed. Continue independent work where possible.

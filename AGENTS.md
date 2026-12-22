@@ -2,7 +2,7 @@
 
 ## Start with the current task
 
-The current task prompt supplies product requirements, scope, and acceptance criteria. Use repository code, tests, and engineering documentation to understand the system. Do not reconstruct a backlog from old documents or copy task specifications into the repo.
+The current task prompt and its GitHub issue supply product requirements, scope, and acceptance criteria. Use repository code, tests, and engineering documentation to understand the system. Do not reconstruct a backlog from old documents or copy task specifications into the repo.
 
 If the task conflicts with an existing contract, identify the conflict. Update the contract and its tests when the task authorizes a behavior change. Ask only when intent remains ambiguous.
 
@@ -12,7 +12,7 @@ The repository implements a local text comparison loop. Follow the working comma
 
 ## Workflow
 
-The initial architecture setup is the sole exception allowing work on main. Every later change requires a separate `feat/<description>` or `fix/<description>` or similar branch, followed by a PR. The user authorizes automatic merging after required checks and independent review pass. Follow [agent-workflow.md](docs/agent-workflow.md). A current instruction to hold commits or merges takes precedence.
+Every change needs an issue, an isolated worktree and branch, and a PR to protected `main`. Follow the [development workflow](docs/agent-workflow.md) for design approval, independent review, acceptance, merge, and cleanup. Follow the caller's instructions on what you may do, including any hold on commits, merges, releases, or deployments.
 
 ## Engineering rules
 
