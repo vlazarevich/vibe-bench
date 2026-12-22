@@ -24,6 +24,8 @@ Every command acts on its own worktree, needs no input, and can be repeated.
 | `seed` | Adds sample data that is missing. Existing work is never changed. |
 | `reset [--empty]` | Deletes the data and returns to the initial state, running again if it was running. |
 
+Services keep running after the terminal or agent session that started them ends. Where systemd manages the user session, each service gets its own scope, because systemd can otherwise stop them with that session.
+
 A running environment does not pick up code changes. Run `down`, then `up`.
 
 ## Data

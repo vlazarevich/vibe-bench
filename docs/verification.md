@@ -33,7 +33,7 @@ The worker verifies a real SQL connection on its newly allocated port before ann
 | `sh scripts/smoke-compose.sh` | Container image and compose deployment; needs a Docker daemon |
 | `pnpm test:binary` | Installed CLI, installer failures, and the configured-run matrix through the compiled executable |
 
-`tests/dev-environment.test.ts` copies the repository, adds a second worktree, and drives `scripts/dev.sh` in both. It checks simultaneous starts, separate addresses and data, remote access rules, ignored credentials and database settings, restarts, repeated seeding, runner control and re-pairing, mode switches with refused pending work, reset, and recovery from a killed dashboard. Its live mode uses stand-in harnesses and a local catalog, so it proves the switch, not provider access.
+`tests/dev-environment.test.ts` copies the repository, adds a second worktree, and drives `scripts/dev.sh` in both. It checks simultaneous starts, separate addresses and data, remote access rules, ignored credentials and database settings, restarts, repeated seeding, runner control and re-pairing, mode switches with refused pending work, reset, recovery from a killed dashboard, and, where a systemd user session exists, survival when the starting session is stopped. Its live mode uses stand-in harnesses and a local catalog, so it proves the switch, not provider access.
 
 `tests/processes.test.ts` launches a process with a real descendant. It checks that the descendant is no longer alive after a timeout, normal parent completion, and owner interruption. Linux uses a process group. A Linux zombie is dead even if its PID remains visible pending reaping. The tests inspect process state instead of inferring termination from stopped output.
 

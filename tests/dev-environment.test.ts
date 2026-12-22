@@ -146,7 +146,7 @@ test('worktrees start side by side, offline, with separate addresses, access, an
     for (const service of ['dashboard', 'runner']) {
       const env = await variables(await pid(root, service));
       expect(env.HOME).toBe(join(root, '.local/dev/home'));
-      for (const name of ['DATABASE_URL', 'POSTGRES_URL', 'PGHOST', 'ANTHROPIC_API_KEY', 'ARTIFICIAL_ANALYSIS_API_KEY', 'SSH_AUTH_SOCK']) expect(env, name).not.toHaveProperty(name);
+      for (const name of ['DATABASE_URL', 'POSTGRES_URL', 'PGHOST', 'ANTHROPIC_API_KEY', 'ARTIFICIAL_ANALYSIS_API_KEY', 'SSH_AUTH_SOCK', 'DBUS_SESSION_BUS_ADDRESS']) expect(env, name).not.toHaveProperty(name);
     }
   }
   expect(await exists(canary)).toBe(false);
@@ -254,6 +254,20 @@ test('reset restores one environment and leaves its settings and the other workt
   await setTimeout(200);
   await ok(primary, 'up');
   expect((await (await connect(primary)).get('/api/suites', SuiteList))).toHaveLength(1);
+
+  // The environment outlives the session that started it, even when systemd stops that whole session.
+  // Hosts without a systemd user session, such as some CI machines, have no such scope to stop.
+  const unit = `vibe-dev-test-${process.pid}`;
+  const scope = ['--user', '--scope', '--collect', '--quiet'];
+  if (await exec('systemd-run', [...scope, 'true']).then(() => true, () => false)) {
+    await ok(primary, 'down');
+    const session = exec('systemd-run', [...scope, `--unit=${unit}`, 'sh', '-c', '"$0" up && exec sleep 60', join(primary, 'scripts/dev.sh')], { env: ambient }).catch(() => {});
+    await expect.poll(() => dev(primary, 'ls').then((result) => /main +simulated /.test(result.stdout)), { timeout: 60_000, interval: 500 }).toBe(true);
+    await setTimeout(500);
+    await exec('systemctl', ['--user', 'stop', `${unit}.scope`]);
+    await session;
+    expect(await ok(primary, 'ls')).toMatch(/main +simulated /);
+  }
 
   // A copied .env must not give two worktrees one address.
   await ok(other, 'down');

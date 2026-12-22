@@ -1,7 +1,8 @@
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { mkdir, open, readFile, readdir, rm, stat, truncate, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
+import { promisify } from 'node:util';
 import { z } from 'zod';
 import { devPaths, DevError, Mode, readOptional } from './environment.ts';
 
@@ -40,6 +41,26 @@ export async function logTail(root: string, service: Service, lines = 20) {
 /** The runner reports every empty poll; those lines hide everything else. */
 export const IDLE = '{"kind":"idle"}';
 
+/**
+ * Terminals and agent sessions can run in a systemd scope whose processes all stop with it, detached
+ * or not. A scope of its own keeps the service running. systemd-run replaces itself with the command,
+ * so the PID stays the same. Without a systemd user session, the detached process is enough.
+ */
+async function outlivingCaller(service: Service, command: string[], env: NodeJS.ProcessEnv) {
+  const scope = ['systemd-run', '--user', '--scope', '--collect', '--quiet', `--description=Vibe bench development ${service}`, '--'];
+  const available = await promisify(execFile)(scope[0]!, [...scope.slice(1), 'true'], { timeout: 10_000 }).then(
+    () => true,
+    () => false,
+  );
+  if (!available) return { command, env };
+  // systemd-run needs the session bus; the service only keeps variables it was given.
+  const bus = ['XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS'].filter((name) => env[name] === undefined && process.env[name] !== undefined);
+  return {
+    command: [...scope, 'env', ...bus.flatMap((name) => ['-u', name]), ...command],
+    env: { ...env, ...Object.fromEntries(bus.map((name) => [name, process.env[name]])) },
+  };
+}
+
 export async function startService(
   root: string,
   service: Service,
@@ -53,9 +74,10 @@ export async function startService(
   const path = logPath(root, service);
   if (((await stat(path).catch(() => undefined))?.size ?? 0) > 5_000_000) await truncate(path);
   await using log = await open(path, 'a', 0o600);
-  const child = spawn(process.execPath, ['--import', 'tsx', ...args], {
+  const launch = await outlivingCaller(service, [process.execPath, '--import', 'tsx', ...args], env);
+  const child = spawn(launch.command[0]!, launch.command.slice(1), {
     cwd: root,
-    env,
+    env: launch.env,
     detached: true,
     stdio: ['ignore', log.fd, log.fd],
   });
