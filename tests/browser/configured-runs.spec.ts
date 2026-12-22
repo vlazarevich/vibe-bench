@@ -323,6 +323,11 @@ test('minor saves replace the revision picker entry; fixture repeats retain hidd
     data: { expectedContentId: latest.content.contentId, change: 'minor', definition: { ...latest.content.definition, description: 'Edited after the original run' } },
   });
   const newer = SuiteView.parse(await minorResponse.json());
+  const revisionResponse = await request.post(`/api/suites/${suite.content.suiteId}`, {
+    headers: { origin: baseURL },
+    data: { expectedContentId: newer.content.contentId, change: 'revision', definition: { ...newer.content.definition, description: 'A later revision' } },
+  });
+  expect(revisionResponse.ok()).toBeTruthy();
   await page.goto(`/?view=runs&run=${fixture.runId}`);
   await page.getByRole('button', { name: 'All runs', exact: true }).click();
   const card = page.getByRole('article').filter({ hasText: 'Cancelled' }).filter({ hasText: suite.content.definition.title });
@@ -337,6 +342,9 @@ test('minor saves replace the revision picker entry; fixture repeats retain hidd
   const repeated = await create(page);
   expect(repeated.snapshot.content.contentId).toBe(newer.content.contentId);
   expect(repeated.snapshot.content.definition.description).toBe('Edited after the original run');
+  expect(repeated.snapshot.content.revision).toBe(fixture.snapshot.content.revision);
+  const original = ConfiguredRunView.parse(await (await request.get(`/api/configured-runs/${fixture.runId}`)).json());
+  expect(original.snapshot).toEqual(fixture.snapshot);
   expect(repeated.snapshot.source).toBe('fixture');
   expect(repeated.snapshot.selectedTaskIds).toEqual(fixture.snapshot.selectedTaskIds);
   expect(repeated.snapshot.entrants[0]!.settings.timeoutMs).toBe(45000);

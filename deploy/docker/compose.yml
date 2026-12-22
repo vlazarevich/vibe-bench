@@ -38,6 +38,7 @@ services:
       # Caddy's fixed address below; client IPs for login throttling come from its forwarding headers.
       VIBE_TRUSTED_PROXY: ${VIBE_TRUSTED_PROXY:-${VIBE_CADDY_ADDRESS:-172.31.250.10}}
       ARTIFICIAL_ANALYSIS_API_KEY: ${ARTIFICIAL_ANALYSIS_API_KEY:-}
+      VIBE_MODEL_CATALOG_URL: ${VIBE_MODEL_CATALOG_URL:-}
     ports:
       - ${VIBE_BIND_ADDRESS:-127.0.0.1}:${VIBE_HTTP_PORT:-8080}:8080
     networks:

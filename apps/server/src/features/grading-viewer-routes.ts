@@ -8,6 +8,7 @@ import { readAttemptResult } from './configured-runs.ts';
 import { decodeText, projectResult, type ResultLinks, type SavedResult } from './artifact-viewer.ts';
 import { grantPreview } from './html-preview.ts';
 import { NotFound } from '../errors.ts';
+import { parseRequest } from '../http-errors.ts';
 
 const Params = z.object({ id: GradingSessionId, card: GradingCardHandle });
 const route = '/api/blind-grading/:id/cards/:card';
@@ -26,7 +27,7 @@ export function registerGradingViewer(app: FastifyInstance, pool: pg.Pool) {
     return readAttemptResult(pool, card.runId, card.attemptId);
   }
   app.get('/api/blind-grading/:id/tasks/:task/inputs', async (request) => {
-    const params = z.object({ id: GradingSessionId, task: GradingTaskHandle }).parse(request.params);
+    const params = parseRequest(z.object({ id: GradingSessionId, task: GradingTaskHandle }), request.params);
     const authority = request.cookies.vibe_grading_authority;
     const task = await readGradingTask(pool, params.id, authority ?? '', params.task);
     const cards = task.cards.filter((card) => card.kind === 'completed');
@@ -49,11 +50,11 @@ export function registerGradingViewer(app: FastifyInstance, pool: pg.Pool) {
     return SharedTaskInputs.parse({ shared: true, inputs: presentation.inputs });
   });
   app.get(`${route}/result`, async (request) => {
-    const params = Params.parse(request.params), saved = await savedResult(params, request.cookies.vibe_grading_authority);
+    const params = parseRequest(Params, request.params), saved = await savedResult(params, request.cookies.vibe_grading_authority);
     return projectResult(saved, links(params, saved));
   });
   app.get(`${route}/files/:file/:purpose`, async (request, reply) => {
-    const params = Params.extend({ file: z.string().regex(/^(0|[1-9][0-9]?)$/).transform(Number).pipe(z.number().max(31)), purpose: z.enum(['download', 'text', 'media']) }).parse(request.params);
+    const params = parseRequest(Params.extend({ file: z.string().regex(/^(0|[1-9][0-9]?)$/).transform(Number).pipe(z.number().max(31)), purpose: z.enum(['download', 'text', 'media']) }), request.params);
     const saved = await savedResult(params, request.cookies.vibe_grading_authority);
     const metadata = saved.outcome.artifacts[params.file];
     if (!metadata || metadata.kind === 'diagnostic') throw new NotFound();
@@ -67,8 +68,8 @@ export function registerGradingViewer(app: FastifyInstance, pool: pg.Pool) {
     return reply.type(params.purpose === 'download' ? 'application/octet-stream' : file.metadata.mediaType).send(file.bytes);
   });
   app.post(`${route}/preview`, async (request) => {
-    const params = Params.parse(request.params);
-    z.object({}).strict().parse(request.body);
+    const params = parseRequest(Params, request.params);
+    parseRequest(z.object({}).strict(), request.body);
     const card = await authorize(params, request.cookies.vibe_grading_authority);
     return grantPreview(pool, card.attemptId, await readAttemptResult(pool, card.runId, card.attemptId));
   });

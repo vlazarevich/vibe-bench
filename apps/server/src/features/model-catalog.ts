@@ -55,12 +55,23 @@ export function normalizeModel(value: z.infer<typeof RemoteModel>): CatalogModel
       : [],
   });
 }
+/** Free-tier fallback requests go to `<endpoint>/free`, so the endpoint is a plain HTTP(S) path. */
+const CatalogEndpoint = z
+  .url()
+  .refine((value) => {
+    const url = new URL(value);
+    return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !/[?#]/.test(value);
+  }, 'VIBE_MODEL_CATALOG_URL must be an HTTP(S) URL without credentials, query, or fragment')
+  .transform((value) => value.replace(/\/+$/, ''));
 /** Server-only credential, durable daily cache, one refresh per app, bounded pages/bytes/time. */
 export function modelCatalog(
   pool: pg.Pool,
   key = process.env.ARTIFICIAL_ANALYSIS_API_KEY,
   transport: typeof fetch = fetch,
+  // Blank means unset; compose passes empty strings for omitted values.
+  configuredEndpoint = process.env.VIBE_MODEL_CATALOG_URL?.trim() || 'https://artificialanalysis.ai/api/v2/language/models',
 ) {
+  const catalogEndpoint = CatalogEndpoint.parse(configuredEndpoint);
   let pending: Promise<ModelCatalog> | undefined;
   let retryAt = 0;
   let lastError: string | null = null;
@@ -92,7 +103,7 @@ export function modelCatalog(
       };
     if (Date.now() < retryAt) return { ...base, status: 'unavailable', message: lastError };
     try {
-      let endpoint = 'https://artificialanalysis.ai/api/v2/language/models';
+      let endpoint = catalogEndpoint;
       const get = async (page: number) =>
         transport(`${endpoint}?page=${page}`, { headers: { 'x-api-key': key }, signal: AbortSignal.timeout(15_000) });
       let response = await get(1);

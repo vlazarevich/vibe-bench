@@ -1,13 +1,29 @@
 # Results and model catalog
 
-`packages/contracts/src/results.ts` owns strict grade facts and category-equal aggregation. `features/results.ts` joins only submitted grading cells to immutable execution snapshots. UTC date filtering uses submission timestamps. Ungraded and skipped cells are omitted; zero is retained. The dashboard requests live evidence only. The API retains separate live and fixture queries. Queries cap at 100,000 grade facts and return an explicit truncation notice.
+`packages/contracts/src/results.ts` defines grade facts and aggregation. `features/results.ts` reads submitted gradings joined to immutable run snapshots. `features/model-catalog.ts` supplies model metadata.
 
-The browser filters family (creator), size class, license, harness, effort, suite and task type. Pivots group by model, suite or task. A displayed aggregate first averages graded cells within each suite/category, then averages category means equally. Statistics and details derive from the same filtered facts. A cell needs at least 20 grades to qualify for best-score highlighting. Trends divide the selected UTC period into up to 12 equal bins and compare the first and last populated bins. A single populated bin has no change indicator; missing data is not zero. Submitted scores never mutate when a suite changes.
+## Results
 
-`features/model-catalog.ts` fetches Artificial Analysis server-side with `ARTIFICIAL_ANALYSIS_API_KEY`, caches the validated catalog in PostgreSQL for one day, shares concurrent refreshes, and backs off after failure. A failed refresh retains the last good catalog and labels it stale. 403 on the Pro endpoint falls back to the paginated Free endpoint. Without a key, catalog metadata is unavailable while run creation and grading continue.
+- **RES-1** Only submitted gradings count. Ungraded and skipped cells are left out; a zero grade is included.
+- **RES-2** The dashboard shows live runs only. The API returns live or fixture results, never both together.
+- **RES-3** Dates filter by submission time in UTC. Other filters are family (creator), size class, license, harness, effort, suite, and task type.
+- **RES-4** Results group by model, suite, or task. A score first averages the graded cells in each suite category, then averages those categories equally. Statistics and details use the same filtered cells.
+- **RES-5** A score with fewer than 20 grades is shown as low confidence and cannot be highlighted as best.
+- **RES-6** A trend divides the period into at most 12 equal parts and compares the first and last that have grades. With only one, no change is shown.
+- **RES-7** A query returns at most 100,000 grades and says when it was cut off.
+- **RES-8** Later suite edits do not change submitted scores.
 
-Names, slugs and explicit aliases match exactly, case-insensitively. A provider-qualified runtime ID may match its unqualified suffix only when unique. No fuzzy name guessing maps models. Requested IDs remain authoritative for execution; catalog enrichment does not prove harness availability or entitlement.
+## Model catalog
 
-Pro fields populate disclosed parameter count, open-weights status, input modalities and context window. Size classes are derived from disclosed parameter billions: XS <4, S <12, M <40, L <100, XL <400, XXL ≥400. These thresholds are product categorization, not an Artificial Analysis classification. Missing counts, licenses or modalities remain unknown. Free data supplies names and creators but omits these richer fields. The Results page omits a metadata-source footer. Catalog status remains available from the API.
+The catalog adds names, creators, licenses, sizes, context windows, and modalities to models. It never decides which models can run.
 
-The installed Codex model list and OpenCode Go IDs populate the model dropdown on the selected runtime. Claude readiness is shown without an invented model list. Harnesses without discovered models show a disabled No models dropdown. Manual model IDs are supported only through the API. Authentication readiness, discovery and successful live execution are distinct evidence.
+- **CAT-1** The server requests `VIBE_MODEL_CATALOG_URL`, which defaults to `https://artificialanalysis.ai/api/v2/language/models`. It adds `?page=<n>` and sends `ARTIFICIAL_ANALYSIS_API_KEY` as `x-api-key`. A 403 on the first page switches to the same URL with `/free` appended.
+- **CAT-2** The endpoint must be an HTTP(S) URL without credentials, a query, or a fragment. A blank value uses the default. Any other value stops the dashboard from starting.
+- **CAT-3** Without a key, no request is made. Runs, grading, and Results still work.
+- **CAT-4** A valid catalog is stored in PostgreSQL for one day. Concurrent readers in one process share a refresh.
+- **CAT-5** A failed or invalid refresh keeps the last catalog, reports it as unavailable with a generic reason, and is not retried for five minutes.
+- **CAT-6** Models match by name, slug, or alias, ignoring case. A provider prefix is dropped only when the rest matches one model. Nothing is matched by similarity.
+- **CAT-7** Undisclosed licenses, sizes, and modalities stay unknown. The Free tier omits most of them.
+- **CAT-8** Size classes come from disclosed parameters in billions: XS below 4, S below 12, M below 40, L below 100, XL below 400, and XXL from 400. These are this product's categories, not Artificial Analysis's.
+
+To simulate the catalog, point `VIBE_MODEL_CATALOG_URL` at a local server that returns the page format in `model-catalog.ts` and set any non-empty key. Use a fresh database: the stored catalog does not record its endpoint, so an existing one is served until it is a day old. Never send a real key to an endpoint you do not trust.

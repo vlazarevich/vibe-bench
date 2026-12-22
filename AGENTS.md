@@ -8,7 +8,7 @@ If the task conflicts with an existing contract, identify the conflict. Update t
 
 Read [architecture.md](docs/architecture.md) to locate the owner, then read the relevant code, contract, and [verification guidance](docs/verification.md). Do not load every document for every task.
 
-The repository implements a local text comparison loop. Follow the working commands in the README and the executable schemas in `packages/contracts/src`. Broader design contracts remain guidance for features not implemented yet.
+Documentation and contracts describe the current system. The schemas in `packages/contracts/src` are authoritative for data shapes. Keep planned work in GitHub issues. Contract rules have IDs such as `AGAIN-1`; refer to them in tests and reviews, and never reuse the ID of a removed rule.
 
 ## Workflow
 

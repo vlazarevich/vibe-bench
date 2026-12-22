@@ -22,6 +22,8 @@ export async function buildServer({ output = join(root, 'dist/server') } = {}) {
     platform: 'node',
     format: 'esm',
     target: 'node24',
+    // Failure logs report error class names.
+    keepNames: true,
     define: { __VIBE_BUNDLED__: 'true' },
     // Native PostgreSQL binaries stay installed packages; the CJS shim lets bundled dependencies call require.
     external: ['embedded-postgres', '@embedded-postgres/*', 'pg-native'],

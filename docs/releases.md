@@ -40,7 +40,7 @@ If you need to withdraw a bad version, mark its release as a prerelease or remov
 
 ## Build and check locally
 
-Use Linux x64 glibc, Node 24.21.0, pnpm 11.22.0, and the prerequisites in [verification](verification.md).
+Use Linux x64 glibc, the Node version in `.node-version`, pnpm 11.22.0, and the prerequisites in [verification](verification.md).
 
 ```sh
 pnpm install --frozen-lockfile

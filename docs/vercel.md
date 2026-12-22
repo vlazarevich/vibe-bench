@@ -29,6 +29,7 @@ The [Vercel Deploy Button documentation](https://vercel.com/docs/deploy-button) 
 | `VIBE_APP_PASSWORD` | Required and trimmed. A hosted instance never starts passwordless. |
 | `VIBE_PUBLIC_URL` | Optional HTTPS origin without a path or trailing slash. Pins a custom domain. |
 | `ARTIFICIAL_ANALYSIS_API_KEY` | Optional model catalog enrichment. |
+| `VIBE_MODEL_CATALOG_URL` | Optional catalog endpoint replacing Artificial Analysis. It receives the API key. See the [catalog contract](contracts/results.md#model-catalog). |
 
 Vercel system environment variables must be exposed (the project setting **Automatically expose System Environment Variables**). Without `VIBE_PUBLIC_URL`, a production deployment uses `https://$VERCEL_PROJECT_PRODUCTION_URL`, falling back to `https://$VERCEL_URL`. Preview deployments use their own `https://$VERCEL_URL`, even though Vercel also exposes the production domain there. These variables contain hostnames without a scheme. See [Vercel's variable reference](https://vercel.com/docs/environment-variables/system-environment-variables).
 
